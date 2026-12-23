@@ -18,7 +18,9 @@ button.focus{border-color:#ffcc33!important;box-shadow:0 0 14px rgba(255,204,51,
 .row.off{opacity:.45}
 .val b{padding:0 8px;color:#ffcc33}
 h3{margin:1.5vh 0 .5vh;font-size:15px;color:#9fb0c8}
-ul{list-style:none;font-size:14px;line-height:1.8}
+ #players{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slot{border:2px dashed #ffffff33;border-radius:10px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;color:#aab4c6;min-height:74px}
+.slot>b{color:#fff;font-size:14px}.slot.on{border:2px solid var(--c);background:rgba(255,255,255,.08);color:#fff}
 i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-left:8px;vertical-align:-2px;border:1px solid #fff8}
 #room b{font-size:34px;letter-spacing:6px;color:#ffcc33}
 .help{font-size:12px;color:#aab4c6;line-height:1.8;margin-top:1.2vh}
@@ -37,7 +39,9 @@ table{border-collapse:collapse;margin:14px auto;font-size:17px}td,th{padding:6px
 .note{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:48px;font-weight:800;color:#ffcc33}
 .view.small .pos{font-size:36px}.view.small .kmh{font-size:40px}.view.small .gear{font-size:24px}.view.small .tr{font-size:19px}.view.small .note{font-size:30px}.view.small .rpm{width:150px}.view+.view{border-top:2px solid #000}
 #map{position:fixed;width:200px;height:200px;pointer-events:none}
-#map.n1{left:16px;bottom:16px}#map.n2{left:16px;top:calc(50% - 100px);width:170px;height:170px}#map.n3,#map.n4{left:calc(50% - 75px);top:calc(50% - 75px);width:150px;height:150px}
+#map.n1{left:16px;bottom:16px}#map.n2{left:16px;top:calc(50% - 85px);width:170px;height:170px}#map.n2.side{left:calc(50% - 75px);top:auto;bottom:110px;width:150px;height:150px}#map.n3{right:12px;bottom:12px;width:150px;height:150px}#map.n4{left:calc(50% - 70px);top:calc(50% - 70px);width:140px;height:140px;opacity:.9}
+.view.lc .tr{right:auto;left:18px;top:74px;text-align:left}.view.lc .speed{right:auto;left:18px}.view.lc .rpm{margin-left:0}
+.view.rc .tl{left:auto;right:18px;text-align:right}.view.rc .tr{top:74px}
 #sound{position:fixed;left:12px;top:12px;background:#000b;padding:6px 12px;border-radius:8px;font-size:13px;z-index:9}
 body.racing #sound{left:50%;transform:translateX(-50%)}
 </style>
@@ -48,9 +52,10 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
   <h1>سباق 🏎️</h1>
   <div id="rows"></div>
   <div id="msg"></div><div id="room"></div>
-  <h3>اللاعيبة</h3><ul id="players"></ul><div id="record"></div>
+  <h3>اللاعيبة (split screen)</h3><div id="players"></div><div id="pads" class="help"></div><div id="record"></div>
   <div class="help">
-    <b>دراع:</b> A دخول/اختيار · B خروج · LB/RB لون العربية · Start ابدأ<br>
+    <b>دراع:</b> A دخول/اختيار · B خروج · Start ابدأ<br>
+    في القايمة: LB/RB لون · X فتيس · Y تماسك<br>
     RT بنزين · LT فرامل/رجوع · عصاية شمال توجيه · A هاندبريك<br>
     Y كاميرا · X رجّعني للطريق · B بص ورا · Start وقف مؤقت<br>
     <b>كيبورد 1:</b> WASD · Space هاندبريك · C كاميرا · R رجوع · Esc وقف<br>
@@ -61,7 +66,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
 <div id="hud"></div>
 <canvas id="map" width="300" height="300" hidden></canvas>
 <div id="pause" class="box" hidden><div class="card"><h3>وقف مؤقت</h3><button id="resume" class="row">كمّل</button><button id="restart" class="row">ابدأ من الأول</button><button id="quit" class="row">اخرج للقايمة</button></div></div>
-<div id="results" class="box" hidden><div class="card"><h1>النتيجة</h1><table id="table"></table><button id="again" class="row">سباق تاني (Start)</button><button id="tomenu" class="row">القايمة (A)</button><p id="wait">مستني صاحب الغرفة…</p><button id="leave" class="row">خروج</button></div></div>
+<div id="results" class="box" hidden><div class="card"><h1 id="title">النتيجة</h1><table id="table"></table><button id="again" class="row">سباق تاني (Start)</button><button id="tomenu" class="row">القايمة (A)</button><p id="wait">مستني صاحب الغرفة…</p><button id="leave" class="row">خروج</button></div></div>
 <div id="sound" hidden>🔇 دوس أي زرار في الكيبورد أو كليك عشان الصوت يشتغل</div>
 <script>/*BUNDLE*/</script>
 </body>

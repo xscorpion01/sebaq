@@ -15,9 +15,13 @@ const DT=1/120;
 
 const store={ get(){ try{ return JSON.parse(localStorage.getItem('sebaq')||'{}'); }catch{ return {}; } }, set(v){ try{ localStorage.setItem('sebaq',JSON.stringify(v)); }catch{} } };
 const saved=store.get();
-const settings={ track:0, laps:3, ai:5, diff:1, manual:0, tc:1, quality:2, ...saved.settings };
+const settings={ track:0, laps:3, ai:5, diff:1, quality:2, mode:0, split:0, catchup:1, ...saved.settings };
+const POINTS=[10,8,6,5,4,3,2,1];
+let champ=null;           // {round, total, points:{key:n}, first}
+const newPlayer=(dev,color)=>({manual:0,tc:1,...prefs?.[dev],dev,color});
 const records=saved.records||{};
-const save=()=>store.set({settings,records});
+const prefs={...saved.players};
+const save=()=>{ for(const l of locals) prefs[l.dev]={manual:l.manual,tc:l.tc}; store.set({settings,records,players:prefs}); };
 
 const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,powerPreference:'high-performance'});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -44,8 +48,9 @@ function rows(){
     num('عدد اللفات','laps',1,10),
     num('عربيات الكمبيوتر','ai',0,7),
     set('المستوى','diff',DIFFICULTY.map(d=>d.name),{host:true}),
-    set('الفتيس','manual',['أوتوماتيك','مانيوال']),
-    set('التحكم في التماسك','tc',['مقفول','شغال']),
+    set('النظام','mode',['سباق واحد','بطولة (3 حلبات)'],{host:true}),
+    set('تقسيم الشاشة (لاعبين)','split',['فوق وتحت','جنب بعض']),
+    set('مساعدة المتأخر','catchup',['مقفولة','شغالة'],{host:true}),
     set('الجرافيكس','quality',['خفيف','متوسط','عالي']),
   ];
   if(!net) list.push({label:'🌐 اعمل غرفة أونلاين',act:createRoom},{label:'🔑 ادخل غرفة بالكود',act:askCode});
@@ -63,9 +68,12 @@ function renderMenu(){
     return el;
   }));
   if(isClient()){ const own=lobbyPlayers.filter(p=>p.owner===net.id); own.forEach((p,i)=>{ if(locals[i]) locals[i].color=p.color; }); }
-  const mine=locals.map((l,i)=>`<li><i style="background:${COLORS[l.color][0]}"></i>لاعب ${i+1} — ${devName(l.dev)} — ${COLORS[l.color][1]}</li>`);
-  const others=lobbyPlayers.filter(p=>p.owner!==net?.id).map(p=>`<li><i style="background:${COLORS[p.color][0]}"></i>لاعب أونلاين — ${COLORS[p.color][1]}</li>`);
-  $('players').innerHTML=mine.join('')+others.join('')||'<li class="hint">لسه مفيش حد — دوس <b>A</b> على الدراع أو <b>Enter</b></li>';
+  const card=(i,l)=>`<div class="slot on" style="--c:${COLORS[l.color][0]}"><b>لاعب ${i+1}</b><span>${devName(l.dev)}</span><span>${COLORS[l.color][1]}</span><small>${l.manual?'مانيوال':'أوتوماتيك'} · تماسك ${l.tc?'شغال':'مقفول'}</small></div>`;
+  const slots=[0,1,2,3].map(i=>locals[i]?card(i,locals[i]):`<div class="slot"><b>لاعب ${i+1}</b><span>دوس <b>A</b> على دراع تاني</span><small>أو Enter / Shift يمين</small></div>`);
+  const others=lobbyPlayers.filter(p=>p.owner!==net?.id).map(p=>`<div class="slot on" style="--c:${COLORS[p.color][0]}"><b>أونلاين</b><span>${COLORS[p.color][1]}</span></div>`);
+  $('players').innerHTML=slots.join('')+others.join('');
+  const pads=[...(navigator.getGamepads?.()||[])].filter(p=>p?.connected);
+  $('pads').textContent=`دراعات متوصلة: ${pads.length}`+(pads.some(p=>p.mapping!=='standard')?' — ⚠ فيه دراع أزراره ممكن تطلع ملخبطة، حوّله لوضع XInput':'');
   $('room').innerHTML=net?`كود الغرفة: <b dir="ltr">${net.code}</b><br><small>${net.host?'ابعت الكود لصحابك':'انت متوصل'}</small>`:'';
   const tr=TRACKS[settings.track], best=records[tr.id];
   $('record').textContent=best?`أحسن لفة في ${tr.name}: ${fmt(best)}`:'';
@@ -96,7 +104,7 @@ function syncLobby(){
     net.send({t:'lobby',players:lobbyPlayers,settings:{track:settings.track,laps:settings.laps,ai:settings.ai,diff:settings.diff}});
   } else net.send({t:'players',list:locals.map(l=>({color:l.color}))});
 }
-function ensurePlayer(){ if(!locals.length) locals.push({dev:Object.keys(pollInput()).find(d=>d.startsWith('pad'))||'kb1',color:0}); }
+function ensurePlayer(){ const dev=Object.keys(pollInput()).find(d=>d.startsWith('pad'))||'kb1'; if(!locals.length) locals.push(newPlayer(dev,0)); }
 async function createRoom(){
   ensurePlayer();
   message='بعمل الغرفة…'; renderMenu();
@@ -136,17 +144,21 @@ $('code').onkeydown=e=>{ if(e.key==='Enter') doJoin(); if(e.key==='Escape') $('c
 function leaveRoom(msg){ net?.close(); net=null; members.clear(); lobbyPlayers=[]; message=msg; if(race) endRace(); renderMenu(); }
 
 /* ---------------- race ---------------- */
-function startPressed(dev){
+function startPressed(dev,nextRound){
   if(isClient()) return;
-  if(!locals.length) locals.push({dev:typeof dev==='string'?dev:(Object.keys(pollInput()).find(d=>d.startsWith('pad'))||'kb1'),color:freeColor()});
-  syncLobby();
+  if(!locals.length) locals.push(newPlayer(typeof dev==='string'?dev:(Object.keys(pollInput()).find(d=>d.startsWith('pad'))||'kb1'),freeColor()));
+  syncLobby(); save();
+  if(!nextRound) champ=settings.mode===1?{round:0,total:3,points:{},first:settings.track}:null;
   const grid=[];
   if(net) lobbyPlayers.forEach(p=>grid.push({owner:p.owner,color:p.color}));
   else locals.forEach(l=>grid.push({owner:'local',color:l.color}));
   const count={}; for(const g of grid){ g.li=count[g.owner]??0; count[g.owner]=g.li+1; }
   const humans=grid.length, ai=Math.min(settings.ai,8-Math.min(humans,8));
-  for(let k=0;k<ai;k++) grid.unshift({owner:net?net.id:'local',color:(humans+k)%8,ai:true});   // AI starts in front
-  const config={track:settings.track,laps:settings.laps,diff:settings.diff,grid};
+  const used=new Set(grid.map(g=>g.color)); let col=0;
+  for(const g of grid) g.key=g.owner+':'+g.li;
+  for(let k=0;k<ai;k++){ while(used.has(col)&&col<8) col++; const color=col<8?col:k%8; used.add(color); grid.unshift({owner:net?net.id:'local',color,ai:true,key:'ai'+k}); }   // AI starts in front
+  if(champ&&champ.round) grid.sort((a,b)=>(champ.points[a.key]||0)-(champ.points[b.key]||0));   // leader starts last
+  const config={track:champ?(champ.first+champ.round)%TRACKS.length:settings.track,laps:settings.laps,diff:settings.diff,catchup:settings.catchup,champ,grid};
   net?.send({t:'start',config});
   startRace(config);
 }
@@ -159,7 +171,7 @@ function startRace(config){
   const world=buildWorld(renderer,track,settings.quality);
   const me=net?net.id:'local';
   const cars=config.grid.map((g,idx)=>{
-    const car=new Car(track,track.gridSlot(idx)); car.id=idx; car.owner=g.owner; car.isAI=!!g.ai; car.color=g.color;
+    const car=new Car(track,track.gridSlot(idx)); car.id=idx; car.key=g.key; car.draft=0; car.owner=g.owner; car.isAI=!!g.ai; car.color=g.color;
     car.mine=g.owner===me;
     car.name=g.ai?'كمبيوتر '+COLORS[g.color][1]:(car.mine?'لاعب '+(g.li+1):'أونلاين '+COLORS[g.color][1]);
     if(g.ai&&car.mine){ car.driver=new Driver(track,config.diff,idx); car.power=car.driver.power; }
@@ -218,17 +230,27 @@ const fmt=t=>{ const m=t/60|0; return `${m}:${(t-m*60).toFixed(2).padStart(5,'0'
 const order=()=>[...race.cars].sort((a,b)=>(a.finished&&b.finished)?a.finished-b.finished:a.finished?-1:b.finished?1:b.total-a.total);
 function note(car,text,secs=2){ const v=race.views.find(v=>v.car===car); if(v){ v.note=text; v.noteT=secs; } }
 
+function slipstream(c,cars){
+  if(c.speed<25) return 0;
+  const sh=Math.sin(c.h), ch=Math.cos(c.h); let best=0;
+  for(const o of cars){ if(o===c) continue; const dx=o.x-c.x, dz=o.z-c.z, f=dx*sh+dz*ch, l=dx*ch-dz*sh;
+    if(f>3&&f<28&&Math.abs(l)<1.9&&o.speed>20) best=Math.max(best,1-(f-3)/25); }
+  return best;
+}
 function step(dt,inputs){
   const R=race; R.time+=dt;
   const go=R.time>=0;
   for(const c of R.cars){
     if(!c.mine){ followNet(c,dt); continue; }
     let inp;
-    if(c.local){ const d=inputs[c.local.dev]||{steer:0,throttle:0,brake:0}; inp={...d, manual:settings.manual===1, tc:settings.tc===1, up:c.up, down:c.down}; c.up=c.down=false;
+    if(c.local){ const d=inputs[c.local.dev]||{steer:0,throttle:0,brake:0}; inp={...d, manual:c.local.manual===1, tc:c.local.tc===1, up:c.up, down:c.down}; c.up=c.down=false;
       if(c.finished) inp={...c.auto.drive(c,R.cars,dt)}; }
     else inp=c.driver.drive(c,R.cars,dt);
     if(c.finished){ inp.throttle*=0.5; }
     if(!go){ c.rpm+=((900+(inp.throttle||0)*5500)-c.rpm)*Math.min(1,dt*8); c.throttle=inp.throttle; continue; }
+    c.draft=slipstream(c,R.cars);
+    c.boost=1;
+    if(R.config.catchup&&c.local){ const lead=Math.max(...R.cars.filter(o=>!o.isAI).map(o=>o.total)); c.boost=1+Math.max(0,Math.min(1,(lead-c.total-40)/200))*0.15; }
     c.step(dt,inp);
   }
   for(let i=0;i<R.cars.length;i++) for(let j=i+1;j<R.cars.length;j++){
@@ -251,18 +273,26 @@ function step(dt,inputs){
 }
 
 function showResults(){
-  race.over=true; $('results').hidden=false;
-  $('table').innerHTML='<tr><th>#</th><th>السواق</th><th>الوقت</th><th>أحسن لفة</th></tr>'+order().map((c,i)=>`<tr class="${c.local?'me':''}"><td>${i+1}</td><td><i style="background:${COLORS[c.color][0]}"></i>${c.name}</td><td dir="ltr">${c.finished?fmt(c.finished):'—'}</td><td dir="ltr">${c.bestLap?fmt(c.bestLap):''}</td></tr>`).join('');
+  const R=race, ch=R.config.champ;
+  if(!R.over){ R.over=true;
+    if(ch){ R.final=order(); R.gain=new Map(); R.final.forEach((c,i)=>{ R.gain.set(c,POINTS[i]||0); ch.points[c.key]=(ch.points[c.key]||0)+(POINTS[i]||0); }); champ=ch; } }
+  $('results').hidden=false;
+  const last=ch&&ch.round>=ch.total-1;
+  const rows=ch?(last?[...R.final].sort((a,b)=>ch.points[b.key]-ch.points[a.key]):R.final):order();
+  $('title').textContent=ch?(last?`🏆 بطل البطولة: ${rows[0].name}`:`الجولة ${ch.round+1} من ${ch.total}`):'النتيجة';
+  $('again').textContent=ch&&!last?'السباق الجاي (Start)':'سباق تاني (Start)';
+  $('table').innerHTML=`<tr><th>#</th><th>السواق</th><th>الوقت</th><th>أحسن لفة</th>${ch?'<th>النقط</th>':''}</tr>`+rows.map((c,i)=>`<tr class="${c.local?'me':''}"><td>${i+1}</td><td><i style="background:${COLORS[c.color][0]}"></i>${c.name}</td><td dir="ltr">${c.finished?fmt(c.finished):'—'}</td><td dir="ltr">${c.bestLap?fmt(c.bestLap):''}</td>${ch?`<td dir="ltr">${ch.points[c.key]} (+${R.gain.get(c)})</td>`:''}</tr>`).join('');
   $('again').hidden=$('tomenu').hidden=isClient();
   $('wait').hidden=!isClient(); $('leave').hidden=!net;
 }
-$('again').onclick=()=>startPressed();
+function again(){ const ch=race?.config.champ; const next=ch&&ch.round<ch.total-1; if(next){ champ=ch; champ.round++; } startPressed(undefined,next); }
+$('again').onclick=again;
 $('tomenu').onclick=quitRace; $('leave').onclick=()=>{ if(net) leaveRoom(''); else endRace(); };
 
 function setPause(p){ race.paused=p; race.pauseFocus=0; $('pause').hidden=!p; $('restart').hidden=!!isClient(); paintPause(); }
 const pauseButtons=()=>[$('resume'),$('restart'),$('quit')].filter(b=>!b.hidden);
 function paintPause(){ pauseButtons().forEach((b,i)=>b.classList.toggle('focus',i===race.pauseFocus)); }
-$('resume').onclick=()=>setPause(false); $('restart').onclick=()=>startPressed(); $('quit').onclick=quitRace;
+$('resume').onclick=()=>setPause(false); $('restart').onclick=()=>{ const ch=race.config.champ; if(ch){ champ=ch; startPressed(undefined,true); } else startPressed(); }; $('quit').onclick=quitRace;
 
 /* ---------------- camera, HUD, rendering ---------------- */
 function camera(v,inp,dt){
@@ -288,13 +318,13 @@ function camera(v,inp,dt){
 }
 function layout(n,w,h){
   if(n<=1) return [[0,0,w,h]];
-  if(n===2) return [[0,0,w,h/2],[0,h/2,w,h/2]];
+  if(n===2) return settings.split===1?[[0,0,w/2,h],[w/2,0,w/2,h]]:[[0,0,w,h/2],[0,h/2,w,h/2]];
   return [[0,0,w/2,h/2],[w/2,0,w/2,h/2],[0,h/2,w/2,h/2],[w/2,h/2,w/2,h/2]];
 }
 function hud(v,rect,standing){
   const c=v.car, [x,y,w,h]=rect;
   Object.assign(v.el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
-  v.el.classList.toggle('small',h<520);
+  v.el.classList.toggle('small',h<520||w<760);
   v.ref('.pos').innerHTML=`${standing.indexOf(c)+1}<small>/${standing.length}</small>`;
   v.ref('.lap').textContent=`لفة ${Math.max(1,Math.min(race.laps,c.lap+1))}/${race.laps}`;
   const t=Math.max(0,race.time);
@@ -305,6 +335,7 @@ function hud(v,rect,standing){
   let text=v.noteT>0?v.note:'';
   if(race.time<0) text=race.time>-3?String(Math.ceil(-race.time)):'استعد';
   else if(race.time<1) text='انطلق!';
+  else if(!text&&c.draft>0.3) text='سلِبستريم »';
   else if(!text){ const t2=race.track, along=Math.sin(c.h)*t2.tx[c.hint]+Math.cos(c.h)*t2.tz[c.hint]; if(along<-0.3&&c.speed>3) text='عكس الاتجاه ⚠'; }
   v.ref('.note').textContent=text;
 }
@@ -320,16 +351,23 @@ function minimap(){
   for(const c of race.cars){ g.beginPath(); g.arc(px(c.x),pz(c.z),c.local?7:5,0,7); g.fillStyle=COLORS[c.color][0]; g.fill(); g.lineWidth=2; g.strokeStyle=c.local?'#fff':'#000'; g.stroke(); }
 }
 
-let size=[0,0,0];
+let size=[0,0,0], resScale=1, frameAvg=16, resWait=0;
+// keep split screen smooth: drop resolution when frames get slow, restore when there is headroom
+function adapt(ms){
+  frameAvg+=(Math.min(ms,100)-frameAvg)*0.05; resWait-=ms;
+  if(resWait>0) return;
+  if(frameAvg>21&&resScale>0.55){ resScale=Math.max(0.55,resScale-0.1); resWait=1500; }
+  else if(frameAvg<17.5&&resScale<1){ resScale=Math.min(1,resScale+0.05); resWait=4000; }
+}
 function resize(){
-  const w=innerWidth,h=innerHeight, pr=[0.75,1,Math.min(devicePixelRatio,1.5)][settings.quality];
+  const w=innerWidth,h=innerHeight, pr=[0.75,1,Math.min(devicePixelRatio,1.5)][settings.quality]*(race?resScale:1);
   if(size[0]!==w||size[1]!==h||size[2]!==pr){ size=[w,h,pr]; renderer.setPixelRatio(pr); renderer.setSize(w,h); }
 }
 function renderView(world,cam,rect){
   const [x,y,w,h]=rect;
   renderer.setViewport(x,size[1]-y-h,w,h); renderer.setScissor(x,size[1]-y-h,w,h); renderer.setScissorTest(true);
-  const aspect=w/h, fov=cam.userData.fov||cam.fov;
-  if(cam.aspect!==aspect||cam.fov!==fov){ cam.aspect=aspect; cam.fov=aspect>2.4?fov*0.75:fov; cam.updateProjectionMatrix(); }
+  const aspect=w/h, fov=cam.userData.fov||(cam.userData.fov=cam.fov);
+  if(cam.aspect!==aspect||cam.userData.applied!==fov){ cam.userData.applied=fov; cam.aspect=aspect; cam.fov=aspect>2.4?fov*0.75:aspect<1.1?Math.min(95,fov*1.18):fov; cam.updateProjectionMatrix(); }
   renderer.toneMappingExposure=world.exposure; renderer.render(world.scene,cam);
 }
 
@@ -342,13 +380,14 @@ function menuFrame(inputs,dt){
       const li=locals.findIndex(l=>l.dev===dev), list=rows();
       if(s.ok){
         initAudio();
-        if(li<0&&locals.length<4){ locals.push({dev,color:freeColor()}); rumble(dev,0.5,0.5); syncLobby(); }
+        if(li<0&&locals.length<4){ locals.push(newPlayer(dev,freeColor())); rumble(dev,0.5,0.5); syncLobby(); }
         else { const r=list[focus]; if(r&&!r.disabled){ r.change?r.change(1):r.act(dev); } }
         dirty=true;
       }
       if(race) return;
       if(s.back&&li>=0){ locals.splice(li,1); syncLobby(); dirty=true; }
       if(li>=0&&(s.prev||s.next)){ const used=new Set(lobbyPlayers.concat(locals).map(p=>p.color)); let c=locals[li].color; for(let k=0;k<8;k++){ c=(c+(s.next?1:7))%8; if(!used.has(c)) break; } locals[li].color=c; syncLobby(); dirty=true; }
+      if(li>=0&&(s.reset||s.cam)){ const l=locals[li]; if(s.reset) l.manual^=1; else l.tc^=1; save(); dirty=true; }
       if(s.navUp||s.navDown){ focus=(focus+(s.navDown?1:-1)+list.length)%list.length; dirty=true; }
       if((s.navLeft||s.navRight)&&list[focus]?.change&&!list[focus].disabled){ list[focus].change(s.navRight?1:-1); dirty=true; }
       if(s.start&&li>=0){ startPressed(dev); if(race) return; }
@@ -375,7 +414,7 @@ function raceFrame(inputs,dt){
     }
     if(race!==R) return;
   } else if(R.over){
-    for(const s of Object.values(inputs)) if((s.ok||s.start)&&R.overT>2){ if(!isClient()){ if(s.start) startPressed(); else quitRace(); } break; }
+    for(const s of Object.values(inputs)) if((s.ok||s.start)&&R.overT>2){ if(!isClient()){ if(s.start||race.config.champ) again(); else quitRace(); } break; }
     if(race!==R) return;
   }
   const frozen=R.paused&&!net;
@@ -414,18 +453,19 @@ function raceFrame(inputs,dt){
   if(R.over){ R.overT+=dt; if((R.overT%1)<dt) showResults(); }
 
   const [W,H]=size, rects=layout(R.views.length,W,H), standing=order();
-  R.views.forEach((v,i)=>{ R.world.focus(v.car.x,v.car.z); renderView(R.world,v.cam,rects[i]); hud(v,rects[i],standing); });
+  R.views.forEach((v,i)=>{ if(R.views.length>2) v.el.classList.add(i%2?'rc':'lc'); R.world.focus(v.car.x,v.car.z); renderView(R.world,v.cam,rects[i]); hud(v,rects[i],standing); });
   if(R.views.length===3||!R.views.length){           // spare screen follows the leader
     const lead=standing[0]; R.tv||={car:lead,cam:new THREE.PerspectiveCamera(55,1,0.3,9000),mode:1,yaw:lead.h,init:false};
     R.tv.car=lead; camera(R.tv,null,dt); R.world.focus(lead.x,lead.z); renderView(R.world,R.tv.cam,rects[3]||rects[0]);
   }
-  $('map').className='n'+Math.max(1,R.views.length);
+  $('map').className='n'+Math.max(1,R.views.length)+(settings.split===1&&R.views.length===2?' side':'');
   minimap();
 }
 
 let prev=performance.now();
 function frame(now){
   const dt=Math.min(0.1,Math.max(0,(now-prev)/1000)); prev=now;
+  if(race&&!document.hidden) adapt(dt*1000);
   resize();
   const inputs=pollInput();
   if(race) raceFrame(inputs,dt); else menuFrame(inputs,dt);

@@ -72,7 +72,7 @@ export class Car {
 
     // longitudinal
     let drive=0;
-    if(this.shift<=0 && this.rpm<REDLINE) drive=thr*torque(this.rpm)*ratio*0.9/RW*this.power;
+    if(this.shift<=0 && this.rpm<REDLINE) drive=thr*torque(this.rpm)*ratio*0.9/RW*this.power*(this.boost||1);
     if(reversing) drive=u>-9?-drive*0.45:0;
     const lim=mu*Fzr;
     this.spin=0;
@@ -97,7 +97,7 @@ export class Car {
     if(this.spin>0) capR*=1-0.5*this.spin;
     const Fyf=-tyre(af)*capF, Fyr=-tyre(ar)*capR;
 
-    const drag=0.40*u*Math.abs(u) + (off?0.09:0.013)*M*G*dirU*(off?Math.min(1,sp/8):1);
+    const drag=0.40*(1-0.45*(this.draft||0))*u*Math.abs(u) + (off?0.09:0.013)*M*G*dirU*(off?Math.min(1,sp/8):1);
     const ax=(Fxr+Fxf*Math.cos(d)-Fyf*Math.sin(d)-drag)/M;
     const ay=(Fyf*Math.cos(d)+Fxf*Math.sin(d)+Fyr)/M;
     let rd=(A*(Fyf*Math.cos(d)+Fxf*Math.sin(d))-B*Fyr)/IZ;
