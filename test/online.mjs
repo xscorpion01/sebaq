@@ -7,7 +7,7 @@ const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',arg
 const errors=[];
 const mk=async()=>{ const ctx=await browser.newContext({viewport:{width:800,height:500}}); const p=await ctx.newPage();
   p.on('pageerror',e=>errors.push(e.message));
-  await p.addInitScript(()=>{ window.SEBAQ_PEER={host:'127.0.0.1',port:9123,path:'/',config:{iceServers:[]}}; localStorage.setItem('sebaq',JSON.stringify({settings:{quality:0,ai:2}})); });
+  await p.addInitScript(()=>{ window.SEBAQ_PEER={host:'127.0.0.1',port:9123,path:'/',config:{iceServers:[]}}; localStorage.setItem('sebaq',JSON.stringify({settings:{gfx:0,ai:2}})); });
   await p.goto(url); await p.waitForTimeout(1500); return p; };
 const host=await mk(), cli=await mk();
 await host.keyboard.press('Enter'); await host.waitForTimeout(500);

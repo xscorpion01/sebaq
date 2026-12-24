@@ -1,11 +1,16 @@
-// Vehicle dynamics: bicycle model with Pacejka-like tyres, weight transfer,
-// friction circle, gearbox, downforce. x/z world, h = heading, + yaw = left.
-const G=9.81, M=1350, IZ=1900, A=1.25, B=1.35, L=A+B, HCG=0.45, RW=0.34;
+// Vehicle dynamics: 4 independent wheels (combined-slip tyres, wheel inertia),
+// sprung weight transfer, rear LSD, gearbox, aero. x/z world, h = heading, +yaw = left.
+const G=9.81, M=1350, IZ=2100, A=1.25, B=1.35, L=A+B, TRACK_W=1.62, HCG=0.46, RW=0.34, IW=1.3;
 const GEARS=[3.15,2.15,1.62,1.28,1.04,0.86], FINAL=3.7;
 export const REDLINE=7600, IDLE=900;
-const torque=r=>{ const u=r/REDLINE; return 480*Math.max(0.55, 1-1.1*(u-0.66)**2); };
-const tyre=a=>Math.sin(1.4*Math.atan(12*a));
+const torque=r=>{ const u=r/REDLINE; return 500*Math.max(0.55, 1-1.1*(u-0.66)**2); };
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+// wheel order: front-left, front-right, rear-left, rear-right  (x = forward, y = left)
+const WX=[A,A,-B,-B], WY=[TRACK_W/2,-TRACK_W/2,TRACK_W/2,-TRACK_W/2];
+const A_PK=0.13, K_PK=0.11, TC=1.35, TB=Math.tan(Math.PI/(2*TC));
+const shape=s=>Math.sin(TC*Math.atan(TB*s));
+const slope=s=>Math.max(0,TC*TB*Math.cos(TC*Math.atan(TB*s))/(1+TB*TB*s*s));
+const FZ0=M*G/4;
 
 export class Car {
   constructor(track, slot){
@@ -19,7 +24,10 @@ export class Car {
   place(x,z,h){
     this.x=x; this.z=z; this.h=h; this.vx=0; this.vz=0; this.r=0;
     this.gear=1; this.rpm=IDLE; this.shift=0; this.steer=0; this.slip=0; this.impact=0;
-    this.throttle=0; this.brake=0; this.surface=0; this.axS=0; this.spin=0;
+    this.throttle=0; this.brake=0; this.surface=0; this.spin=0; this.maxS=0.58;
+    this.omega=[0,0,0,0]; this.load=[FZ0,FZ0,FZ0,FZ0];
+    this.axS=0; this.ayS=0; this.lon=0; this.lonV=0; this.lat=0; this.latV=0; this.tcCut=1;
+    this.pitch=0; this.roll=0;
   }
   get speed(){ return Math.hypot(this.vx,this.vz); }
   get forward(){ return this.vx*Math.sin(this.h)+this.vz*Math.cos(this.h); }
@@ -28,14 +36,10 @@ export class Car {
     this.place(t.x[i],t.z[i],Math.atan2(t.tx[i],t.tz[i]));
   }
   step(dt, inp){
-    const sh=Math.sin(this.h), ch=Math.cos(this.h);
-    let u=this.vx*sh+this.vz*ch;          // forward
-    let v=this.vx*ch-this.vz*sh;          // left
+    let sh=Math.sin(this.h), ch=Math.cos(this.h);
+    let u=this.vx*sh+this.vz*ch, v=this.vx*ch-this.vz*sh;   // forward, left
     const sp=Math.hypot(u,v);
     let thr=clamp(inp.throttle,0,1), brk=clamp(inp.brake,0,1);
-    const off=Math.abs(this.d)>this.track.half+0.8;
-    this.surface=off?1:0;
-    const mu=(off?0.85:1.6)*this.gripMul;
 
     // gearbox
     if(this.shift>0) this.shift-=dt;
@@ -44,85 +48,106 @@ export class Car {
     const reversing=this.gear<0;
     if(reversing){ const t=thr; thr=brk; brk=t; }
     const ratio=(reversing?3.0:GEARS[this.gear-1])*FINAL;
-    const wheelRpm=Math.abs(u)/RW*ratio*9.549;
-    let target=Math.max(IDLE,wheelRpm);
-    if(this.gear===1||reversing) target=Math.max(target, IDLE+thr*3200);
-    this.rpm+=(Math.min(target,REDLINE+150)-this.rpm)*Math.min(1,dt*18);
+    const hb=!!inp.handbrake&&sp>2;
+    const wheelRpm=Math.abs(this.omega[2]+this.omega[3])/2*ratio*9.549;
+    const roadRpm=Math.abs(u)/RW*ratio*9.549;
+    let target=Math.max(IDLE,hb?IDLE+thr*4000:wheelRpm);
+    if((this.gear===1||reversing)&&!hb) target=Math.max(target, IDLE+thr*3400);   // clutch slip
+    this.rpm+=(Math.min(target,REDLINE+150)-this.rpm)*Math.min(1,dt*30);
     if(!reversing && this.shift<=0){
       if(inp.manual){
-        if(inp.up&&this.gear<6){this.gear++;this.shift=0.18;}
-        if(inp.down&&this.gear>1&&wheelRpm*GEARS[this.gear-2]/GEARS[this.gear-1]<REDLINE+300){this.gear--;this.shift=0.18;}
+        if(inp.up&&this.gear<6){this.gear++;this.shift=0.12;}
+        if(inp.down&&this.gear>1&&roadRpm*GEARS[this.gear-2]/GEARS[this.gear-1]<REDLINE+300){this.gear--;this.shift=0.12;}
       } else {
-        if(wheelRpm>7100&&this.gear<6&&thr>0){this.gear++;this.shift=0.22;}
-        else if(this.gear>1&&wheelRpm*GEARS[this.gear-2]/GEARS[this.gear-1]<(thr>0.5?6200:4600)){this.gear--;this.shift=0.15;}
+        if(roadRpm>7100&&this.gear<6&&thr>0){this.gear++;this.shift=0.14;}
+        else if(this.gear>1&&roadRpm*GEARS[this.gear-2]/GEARS[this.gear-1]<(thr>0.5?6200:4600)){this.gear--;this.shift=0.1;}
       }
     }
 
     // steering: limited by the grip available at this speed, more while sliding
     const slide=sp>4?Math.abs(Math.atan2(v,Math.abs(u))):0;
-    const maxS=Math.min(0.58, 0.115+L*(mu*G+0.0019*sp*sp)/Math.max(sp*sp,1)+slide*0.8);
-    const want=-clamp(inp.steer,-1,1)*maxS;
-    this.steer+=clamp(want-this.steer,-3.2*dt,3.2*dt);
-    const d=this.steer;
+    this.maxS=Math.min(0.6, A_PK*1.05+L*(1.55*G+0.0022*sp*sp)/Math.max(sp*sp,1)+slide*0.85);
+    const want=-clamp(inp.steer,-1,1)*this.maxS;
+    this.steer+=clamp(want-this.steer,-9*dt,9*dt);
 
-    // loads
-    const df=2.1*u*u, shiftW=M*this.axS*HCG/L;
-    const Fzf=Math.max(800, M*G*B/L - shiftW + df*0.47);
-    const Fzr=Math.max(800, M*G*A/L + shiftW + df*0.53);
+    const assist=inp.tc!==false;
+    const SUB=4, h=dt/SUB;
+    let slipMax=0, spinMax=0, offWheels=0, sumAx=0, sumAy=0;
+    const tan=[this.track.tx[this.hint], this.track.tz[this.hint]];
+    const across=sh*this.track.lx[this.hint]+ch*this.track.lz[this.hint];   // wheel offset across the road
+    const sideways=ch*this.track.lx[this.hint]-sh*this.track.lz[this.hint];
+    for(let n=0;n<SUB;n++){
+      // sprung mass: accelerations reach the tyres through springs and dampers
+      this.lonV+=(196*(this.axS-this.lon)-19.6*this.lonV)*h; this.lon+=this.lonV*h;
+      this.latV+=(196*(this.ayS-this.lat)-19.6*this.latV)*h; this.lat+=this.latV*h;
+      const df=2.3*u*u, dLon=M*this.lon*HCG/L/2, dLat=M*this.lat*HCG/TRACK_W;
+      const fz=[ M*G*B/L/2+df*0.235-dLon-dLat*0.55, M*G*B/L/2+df*0.235-dLon+dLat*0.55,
+                 M*G*A/L/2+df*0.265+dLon-dLat*0.45, M*G*A/L/2+df*0.265+dLon+dLat*0.45 ].map(f=>Math.max(150,f));
+      this.load=fz;
 
-    // longitudinal
-    let drive=0;
-    if(this.shift<=0 && this.rpm<REDLINE) drive=thr*torque(this.rpm)*ratio*0.9/RW*this.power*(this.boost||1);
-    if(reversing) drive=u>-9?-drive*0.45:0;
-    const lim=mu*Fzr;
-    this.spin=0;
-    if(Math.abs(drive)>lim*0.82){               // traction control
-      if(inp.tc===false){ this.spin=Math.min(1,Math.abs(drive)/lim-0.82); drive=Math.sign(drive)*lim*0.95; }
-      else drive=Math.sign(drive)*lim*0.82;
+      // engine torque through the clutch and limited slip differential
+      let engine=0;
+      if(this.shift<=0 && this.rpm<REDLINE && !hb) engine=thr*torque(this.rpm)*ratio*0.9*this.power*(this.boost||1);
+      if(reversing) engine=u>-9?-engine*0.45:0;
+      if(assist){
+        const k=Math.max(this.omega[2]*RW-u, this.omega[3]*RW-u)*(reversing?-1:1)/Math.max(Math.abs(u),4);
+        const cut=clamp(1-(k-K_PK*0.9)*9,0.05,1);
+        this.tcCut+=(cut-this.tcCut)*Math.min(1,h*(cut<this.tcCut?80:12));
+      } else this.tcCut=1;
+      engine*=this.tcCut;
+      const lsd=clamp((this.omega[2]-this.omega[3])*90,-900,900);
+
+      let fx=0, fy=0, mz=0;
+      for(let w=0;w<4;w++){
+        const front=w<2, steer=front?this.steer:0, cs=Math.cos(steer), sn=Math.sin(steer);
+        const bu=u-this.r*WY[w], bv=v+this.r*WX[w];          // contact patch velocity in body frame
+        const wu=bu*cs+bv*sn, wv=-bu*sn+bv*cs;               // in wheel frame
+        const off=Math.abs(this.d+WX[w]*across+WY[w]*sideways)>this.track.half+0.9;
+        if(off&&n===0) offWheels++;
+        const mu=(off?0.9:1.68)*this.gripMul*(1-0.07*clamp(fz[w]/FZ0-1,-1,1.5));
+        const ref=Math.max(Math.abs(wu),3.5);
+        const kappa=(this.omega[w]*RW-wu)/ref, alpha=Math.atan2(wv,ref);
+        const sx=kappa/K_PK, sy=alpha/A_PK, sg=Math.hypot(sx,sy)||1e-6;
+        const F=mu*fz[w]*shape(sg);
+        const Fx=F*sx/sg, Fy=-F*sy/sg*(front?1:1.05);
+
+        // wheel spin (semi-implicit so the stiff tyre stays stable)
+        const inertia=IW+(front?0:0.055*ratio*ratio);
+        const drive=front?0:engine/2+(w===2?-lsd:lsd);
+        const stiff=mu*fz[w]*slope(sg)/K_PK*RW/ref;
+        this.omega[w]+=h*(drive-Fx*RW)/(inertia+h*RW*stiff);
+        let brake=brk*(front?2600:1550);
+        if(kappa*Math.sign(wu||1)<-K_PK) brake*=0.25;                 // ABS
+        if(hb&&!front) brake=3200;
+        const db=brake*h/inertia;
+        this.omega[w]=Math.abs(this.omega[w])<=db?0:this.omega[w]-Math.sign(this.omega[w])*db;
+
+        const Bx=Fx*cs-Fy*sn, By=Fx*sn+Fy*cs;
+        fx+=Bx; fy+=By; mz+=WX[w]*By-WY[w]*Bx;
+        if(off) fx-=clamp(bu/3,-1,1)*fz[w]*0.07;
+        if(n===SUB-1){ if(!front||Math.abs(sy)>1.3) slipMax=Math.max(slipMax,sg*(front?0.75:1)); if(!front) spinMax=Math.max(spinMax,kappa); }
+      }
+      fx-=0.40*(1-0.45*(this.draft||0))*u*Math.abs(u)+clamp(u*2,-1,1)*M*G*0.012;
+      const ax=fx/M, ay=fy/M;
+      // stability help: resist runaway yaw when assists are on
+      if(assist&&!hb&&slide>0.12) mz-=this.r*IZ*(slide-0.12)*6;
+      const du=(ax+v*this.r)*h, dv=(ay-u*this.r)*h;
+      u+=du; v+=dv; this.r+=mz/IZ*h; this.r*=1-h*(hb?0.1:0.25);
+      sumAx+=ax; sumAy+=ay;
     }
-    const dirU=clamp(u*2,-1,1);
-    let Fbf=-dirU*Math.min(brk*17000*0.62, mu*Fzf*0.97);   // ABS
-    let Fbr=-dirU*Math.min(brk*17000*0.38, mu*Fzr*0.9);
-    const hb=inp.handbrake&&sp>2;
-    if(hb) Fbr=-dirU*lim*0.45;
-    const Fxr=drive+Fbr, Fxf=Fbf;
+    this.axS=sumAx/SUB; this.ayS=sumAy/SUB;
 
-    // lateral (friction circle)
-    const au=Math.max(Math.abs(u),3);
-    const af=Math.atan2(v+A*this.r,au)-d*(u<-0.5?-1:1);
-    const ar=Math.atan2(v-B*this.r,au);
-    const capF=Math.sqrt(Math.max((mu*Fzf)**2-Fxf*Fxf*0.6,(mu*Fzf*0.45)**2));
-    let capR=Math.sqrt(Math.max((mu*Fzr)**2-Fxr*Fxr*0.55,(mu*Fzr*0.5)**2))*1.06;
-    if(hb) capR*=0.38;
-    if(this.spin>0) capR*=1-0.5*this.spin;
-    const Fyf=-tyre(af)*capF, Fyr=-tyre(ar)*capR;
-
-    const drag=0.40*(1-0.45*(this.draft||0))*u*Math.abs(u) + (off?0.09:0.013)*M*G*dirU*(off?Math.min(1,sp/8):1);
-    const ax=(Fxr+Fxf*Math.cos(d)-Fyf*Math.sin(d)-drag)/M;
-    const ay=(Fyf*Math.cos(d)+Fxf*Math.sin(d)+Fyr)/M;
-    let rd=(A*(Fyf*Math.cos(d)+Fxf*Math.sin(d))-B*Fyr)/IZ;
-
-    let nu=u+(ax+v*this.r)*dt, nv=v+(ay-u*this.r)*dt;
-    this.r+=rd*dt;
-    // stability help
-    this.r*=1-dt*(hb?0.2:0.5+(slide>0.35?1.2:0));
-    // kinematic blend at walking pace
-    const k=clamp(1-sp/6,0,1);
-    if(k>0){
-      const rk=nu*Math.tan(d)/L;
-      this.r+=(rk-this.r)*k*Math.min(1,dt*15);
-      nv+=(rk*B-nv)*k*Math.min(1,dt*15);
-    }
-    if(brk>0.05 && u!==0 && Math.sign(nu)!==Math.sign(u) && thr<0.05) nu=0;
-    if(thr<0.02 && Math.abs(nu)<0.3 && Math.abs(nv)<0.3 && !hb){ nu*=0.9; nv*=0.9; this.r*=0.9; }
-    this.axS+=(ax-this.axS)*Math.min(1,dt*9);
+    // come to a proper stop
+    if(thr<0.02 && Math.abs(u)<0.5 && Math.abs(v)<0.5){ u*=0.85; v*=0.8; this.r*=0.85; if(brk>0.05) u=0; }
 
     this.h+=this.r*dt;
     const s2=Math.sin(this.h), c2=Math.cos(this.h);
-    this.vx=nu*s2+nv*c2; this.vz=nu*c2-nv*s2;
+    this.vx=u*s2+v*c2; this.vz=u*c2-v*s2;
     this.x+=this.vx*dt; this.z+=this.vz*dt;
-    this.throttle=thr; this.brake=reversing?thr*0:brk;
-    this.slip=sp>6?clamp((Math.max(Math.abs(ar),Math.abs(af)*0.7)-0.11)*5+this.spin+(hb?0.4:0),0,1):this.spin;
+    this.surface=offWheels>=2?1:0;
+    this.throttle=thr; this.brake=brk; this.spin=clamp(spinMax/K_PK-1,0,1);
+    this.slip=sp>6?clamp((slipMax-1.15)*0.9,0,1):this.spin*(thr>0.3?1:0);
+    this.pitch=-this.lon*0.0028; this.roll=this.lat*0.0042;
     this.walls();
     this.progress();
   }

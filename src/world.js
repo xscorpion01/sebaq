@@ -1,16 +1,54 @@
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
+import desertHdr from './assets/desert.hdr';
+import coastHdr from './assets/coast.hdr';
+import nightHdr from './assets/night.hdr';
+import grassUrl from './assets/grass.jpg';
+import waterUrl from './assets/water.jpg';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng, canvasTex, noiseFill } from './util.js';
 
+// sunU = horizontal position of the sun inside each sky photo
 const THEMES={
-  desert:{ elev:38, azim:135, turb:6, ray:1.2, exposure:0.55, sun:0xfff0d8, sunI:2.6, hemi:[0xbfd6ff,0xa07a48,0.7],
-           ground:[196,160,108], fog:[0xd9c49c,300,1900], wall:['#d8d2c4','#b5452f'] },
-  coast:{ elev:9, azim:250, turb:5, ray:2.4, exposure:0.6, sun:0xffb470, sunI:2.8, hemi:[0x9fb8ff,0x5a5040,0.8],
-          ground:[104,122,62], fog:[0xd8a98c,250,1800], wall:['#e8e8ea','#2862b8'] },
-  night:{ elev:-6, azim:200, turb:2, ray:0.4, exposure:0.9, sun:0x8fa8ff, sunI:0.55, hemi:[0x39477a,0x201a14,0.9],
-          ground:[46,44,44], fog:[0x0b0e1c,80,900], wall:['#9a9a9e','#c9a227'] },
+  desert:{ hdr:desertHdr, sunU:0.5996, elev:30, exposure:0.95, bg:1.25, env:1.0, sun:0xffedd0, sunI:2.4, hemi:[0xbfd6ff,0xa07a48,0.15],
+           ground:[176,140,94], fog:[350,2300], wall:['#d8d2c4','#b5452f'] },
+  coast:{ hdr:coastHdr, sunU:0.0557, elev:16, exposure:0.95, bg:1.0, env:1.15, sun:0xffc48a, sunI:2.4, hemi:[0x9fb8ff,0x5a5040,0.25],
+          ground:[104,122,62], fog:[300,2200], wall:['#e8e8ea','#2862b8'] },
+  night:{ hdr:nightHdr, sunU:0.2822, elev:35, exposure:0.95, bg:0.55, env:1.0, sun:0x8fa8ff, sunI:0.55, hemi:[0x39477a,0x201a14,0.9],
+          ground:[46,44,44], fog:[80,900], wall:['#9a9a9e','#c9a227'] },
 };
+
+const skies=new Map(), images=new Map();
+function sky(theme){
+  if(skies.has(theme)) return skies.get(theme);
+  const d=new HDRLoader().parse(THEMES[theme].hdr.slice().buffer);
+  const tex=new THREE.DataTexture(d.data,d.width,d.height,THREE.RGBAFormat,d.type);
+  Object.assign(tex,{mapping:THREE.EquirectangularReflectionMapping,colorSpace:THREE.LinearSRGBColorSpace,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,flipY:true,needsUpdate:true});
+  // average colour just above the horizon, used for the fog so distance blends into the sky
+  const c=[0,0,0], row=Math.floor(d.height*0.475);
+  for(let x=0;x<d.width;x++) for(let k=0;k<3;k++) c[k]+=Math.min(2,THREE.DataUtils.fromHalfFloat(d.data[(row*d.width+x)*4+k]))/d.width;
+  const out={tex,horizon:new THREE.Color(...c)}; skies.set(theme,out); return out;
+}
+function photo(url,repeat,srgb=true){
+  let img=images.get(url); if(!img){ img=new Image(); img.src=url; images.set(url,img); }
+  const t=new THREE.Texture(img); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; t.repeat.set(repeat,repeat);
+  if(srgb) t.colorSpace=THREE.SRGBColorSpace;
+  if(img.complete&&img.width) t.needsUpdate=true; else img.addEventListener('load',()=>t.needsUpdate=true,{once:true});
+  return t;
+}
+// tileable normal map from smoothed random heights
+function bumpMap(size,strength,blur,repeatX,repeatY,r){
+  let h=Float32Array.from({length:size*size},()=>r());
+  for(let p=0;p<blur;p++){ const n=new Float32Array(h.length);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++) n[y*size+x]=(h[y*size+x]+h[y*size+(x+1)%size]+h[((y+1)%size)*size+x]+h[((y+1)%size)*size+(x+1)%size])/4; h=n; }
+  const d=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const dx=(h[y*size+(x+1)%size]-h[y*size+(x+size-1)%size])*strength, dy=(h[((y+1)%size)*size+x]-h[((y+size-1)%size)*size+x])*strength, l=Math.hypot(dx,dy,1);
+    d.set([(-dx/l*0.5+0.5)*255,(-dy/l*0.5+0.5)*255,(1/l*0.5+0.5)*255,255],(y*size+x)*4);
+  }
+  const t=new THREE.DataTexture(d,size,size); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(repeatX,repeatY);
+  t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=8; t.needsUpdate=true; return t;
+}
 
 // strip along the track between lateral offsets o1..o2 at heights y1..y2
 function ribbon(t,o1,o2,y1,y2,vScale,filter){
@@ -36,26 +74,21 @@ export function buildWorld(renderer, track, quality){
   const add=(geo,mat,shadow=false,rec=false)=>{ const m=new THREE.Mesh(geo,mat); m.castShadow=shadow; m.receiveShadow=rec; scene.add(m); return m; };
   const std=o=>new THREE.MeshStandardMaterial(o);
 
-  // sky + environment reflections
-  const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(90-(night?35:th.elev)),THREE.MathUtils.degToRad(th.azim));
-  const envScene=new THREE.Scene();
-  if(!night){
-    const makeSky=()=>{ const s=new Sky(); s.scale.setScalar(6000); const u=s.material.uniforms;
-      u.rayleigh.value=th.ray; u.mieCoefficient.value=0.0025*th.turb; u.mieDirectionalG.value=0.8; u.sunPosition.value.copy(sunDir); return s; };
-    scene.add(makeSky()); envScene.add(makeSky());
-    envScene.add(new THREE.Mesh(new THREE.CircleGeometry(900,24).rotateX(-Math.PI/2).translate(0,-8,0),new THREE.MeshBasicMaterial({color:new THREE.Color().setRGB(th.ground[0]/255,th.ground[1]/255,th.ground[2]/255,THREE.SRGBColorSpace).multiplyScalar(0.6)})));
-  } else {
-    scene.background=new THREE.Color(0x0b0e1c);
-    const st=[]; for(let i=0;i<1500;i++){ const a=r()*6.283,e=0.08+r()*1.4; st.push(Math.cos(a)*Math.cos(e)*3000,Math.sin(e)*3000,Math.sin(a)*Math.cos(e)*3000); }
-    scene.add(new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(st,3)),new THREE.PointsMaterial({color:0xcfd8ff,size:1.6,sizeAttenuation:false,fog:false})));
-    add(new THREE.SphereGeometry(70,24,16),new THREE.MeshBasicMaterial({color:0xf2efdc,fog:false})).position.set(-900,1100,-2200);
+  // photographed sky: background, reflections and sun direction
+  const photoSky=sky(track.def.theme);
+  const el=THREE.MathUtils.degToRad(th.elev), ph=(th.sunU-0.5)*Math.PI*2;
+  const sunDir=new THREE.Vector3(Math.cos(el)*Math.cos(ph),Math.sin(el),Math.cos(el)*Math.sin(ph));
+  scene.background=photoSky.tex; scene.backgroundIntensity=th.bg;
+  const envScene=new THREE.Scene(); let envSource=photoSky.tex;
+  if(night){   // coloured city lights to reflect in the paint
     envScene.background=new THREE.Color(0x141a34);
     for(let i=0;i<60;i++){ const p=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshBasicMaterial({color:new THREE.Color(r()<0.6?0xffb45a:0x9fc4ff).multiplyScalar(6)})); const a=r()*6.283; p.position.set(Math.cos(a)*40,3+r()*22,Math.sin(a)*40); envScene.add(p); }
   }
   const pm=new THREE.PMREMGenerator(renderer);
-  const envRT=pm.fromScene(envScene,0,0.1,8000); pm.dispose();
-  scene.environment=envRT.texture; scene.environmentIntensity=night?1:0.45;
-  scene.fog=new THREE.Fog(th.fog[0],th.fog[1],th.fog[2]);
+  const envRT=night?pm.fromScene(envScene,0,0.1,8000):pm.fromEquirectangular(envSource); pm.dispose();
+  scene.environment=envRT.texture; scene.environmentIntensity=th.env;
+  const fogColor=night?new THREE.Color(0x0b0e1c):photoSky.horizon.clone().multiplyScalar(th.bg);
+  scene.fog=new THREE.Fog(fogColor,th.fog[0],th.fog[1]);
 
   scene.add(new THREE.HemisphereLight(th.hemi[0],th.hemi[1],th.hemi[2]));
   const sun=new THREE.DirectionalLight(th.sun,th.sunI);
@@ -66,12 +99,16 @@ export function buildWorld(renderer, track, quality){
   scene.add(sun,sun.target);
 
   const cx=(track.minX+track.maxX)/2, cz=(track.minZ+track.maxZ)/2;
-  const gtex=canvasTex(512,512,(g,w,h)=>noiseFill(g,w,h,th.ground,34,9000,4,r)); gtex.repeat.set(500,500);
-  const coast=track.def.theme==='coast';
-  const ground=add(new THREE.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),std({map:gtex,roughness:1}),false,true);
+  const coast=track.def.theme==='coast', desert=track.def.theme==='desert';
+  const gtex=coast?photo(grassUrl,900):canvasTex(512,512,(g,w,h)=>noiseFill(g,w,h,th.ground,34,9000,4,r));
+  if(!coast) gtex.repeat.set(500,500);
+  const ground=add(new THREE.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),std({map:gtex,color:coast?0xb8c090:0xffffff,roughness:1,envMapIntensity:0.4,
+    normalMap:desert?bumpMap(128,5,3,900,900,r):null}),false,true);
   ground.position.set(cx,-0.06,cz);
+  let water=null;
   if(coast){ // the sea lies to the west of the circuit
-    const sea=add(new THREE.PlaneGeometry(3000,6000).rotateX(-Math.PI/2),std({color:0x14506e,roughness:0.12,metalness:0.6}));
+    water=photo(waterUrl,1,false); water.repeat.set(180,360);
+    const sea=add(new THREE.PlaneGeometry(3000,6000).rotateX(-Math.PI/2),std({color:0x1b5a73,roughness:0.08,metalness:0.7,normalMap:water,normalScale:new THREE.Vector2(0.6,0.6)}));
     sea.position.set(track.minX-70-1500,0,cz);
   }
 
@@ -81,7 +118,7 @@ export function buildWorld(renderer, track, quality){
     g.fillStyle='#e8e6df'; g.fillRect(8,0,9,h); g.fillRect(w-17,0,9,h);
     g.fillRect(w/2-3,0,6,h*0.45);
   });
-  add(ribbon(track,track.half,-track.half,0,0,track.def.width),std({map:road,roughness:night?0.42:0.82,metalness:night?0.25:0.05}),false,true);
+  add(ribbon(track,track.half,-track.half,0,0,track.def.width),std({map:road,normalMap:bumpMap(256,2.2,1,6,6,r),normalScale:new THREE.Vector2(0.7,0.7),roughness:night?0.34:0.66,metalness:night?0.3:0.05,envMapIntensity:night?1.3:0.6}),false,true);
   // runoff shoulders
   const shoulder=canvasTex(128,128,(g,w,h)=>noiseFill(g,w,h,night?[70,66,62]:track.def.theme==='desert'?[168,132,88]:[92,104,58],40,1500,3,r));
   for(const s of [1,-1]) add(ribbon(track,s>0?track.limit:-track.half,s>0?track.half:-track.limit,-0.02,-0.02,6),std({map:shoulder,roughness:1}),false,true);
@@ -185,16 +222,16 @@ export function buildWorld(renderer, track, quality){
     inst(new THREE.PlaneGeometry(17,17).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:glow,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pools,false);
   }
   // distant hills
-  if(track.def.theme!=='night'){
-    const hill=std({color:track.def.theme==='desert'?0xb89462:0x4d6448,roughness:1,flatShading:true});
+  if(desert){
+    const hill=std({color:0xb89462,roughness:1,flatShading:true});
     for(let i=0;i<46;i++){ const a=i/46*6.283+r()*0.1, d=1300+r()*350, h=50+r()*110;
       const x=cx+Math.cos(a)*d, z=cz+Math.sin(a)*d;
-      if(coast&&Math.cos(a)<-0.35) continue;
-      if(track.def.theme==='desert'&&z>cz+500&&Math.abs(x-cx)<600) continue;
+      if(z>cz+500&&Math.abs(x-cx)<600) continue;
       add(new THREE.ConeGeometry(h*2.6,h,7),hill).position.set(x,h/2-3,z); }
   }
 
   return { scene, sun, sunDir, night, exposure:th.exposure,
+    animate(t){ if(water) water.offset.set(t*0.006,t*0.011); },
     focus(x,z){ sun.target.position.set(x,0,z); sun.position.set(x+sunDir.x*150,Math.max(40,sunDir.y*150),z+sunDir.z*150); },
-    dispose(){ scene.traverse(o=>{ o.geometry?.dispose(); for(const m of [o.material].flat()){ if(m){ m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } } }); envRT.dispose(); sun.shadow.map?.dispose(); } };
+    dispose(){ scene.traverse(o=>{ o.geometry?.dispose(); for(const m of [o.material].flat()){ if(m){ m.map?.dispose(); m.emissiveMap?.dispose(); m.dispose(); } } }); envRT.dispose(); scene.background=null; sun.shadow.map?.dispose(); } };
 }

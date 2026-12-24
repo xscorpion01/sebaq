@@ -22,7 +22,7 @@ export function pollInput(){
     const p=pads[i]; if(!p||!p.connected){ prevButtons[i]=[]; continue; }
     const b=p.buttons.map(x=>x.pressed), val=n=>p.buttons[n]?.value||0, hit=n=>b[n]&&!prevButtons[i][n];
     let sx=p.axes[0]||0; const sy=p.axes[1]||0;
-    sx=Math.abs(sx)<0.1?0:Math.sign(sx)*((Math.abs(sx)-0.1)/0.9)**1.35;
+    sx=Math.abs(sx)<0.06?0:Math.sign(sx)*Math.min(1,(Math.abs(sx)-0.06)/0.9)**1.12;
     const nav=[b[12]||sy<-0.6, b[13]||sy>0.6, b[14]||(p.axes[0]||0)<-0.6, b[15]||(p.axes[0]||0)>0.6];
     const was=prevButtons[i].nav||[];
     out['pad'+i]={ steer:b[14]?-1:b[15]?1:sx, throttle:val(7), brake:val(6), handbrake:!!b[0], look:!!b[1],
@@ -34,7 +34,7 @@ export function pollInput(){
     const m=KB[id], k=c=>keys.has(c), h=c=>pressed.has(c), any=l=>l.some(h);
     const dir=(k(m.right)?1:0)-(k(m.left)?1:0);
     let s=kbSteer[id];
-    const rate=(dir===0||Math.sign(dir)!==Math.sign(s))?6:2.8;
+    const rate=(dir===0||Math.sign(dir)!==Math.sign(s))?10:5.5;
     s+=Math.max(-rate*dt,Math.min(rate*dt,dir-s)); kbSteer[id]=s;
     out[id]={ steer:s, throttle:k(m.up)?1:0, brake:k(m.down)?1:0, handbrake:k(m.hand), look:k(m.look),
       up:h(m.gu), down:h(m.gd), cam:h(m.cam), reset:h(m.reset), ok:any(m.ok), back:any(m.back), start:any(m.start),

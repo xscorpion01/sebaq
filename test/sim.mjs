@@ -29,3 +29,16 @@ let time=0,t100=0,t200=0;
 while(time<40){c.step(dt,{throttle:1,brake:0,steer:0});time+=dt;const k=c.speed*3.6;if(!t100&&k>100)t100=time;if(!t200&&k>200)t200=time;}
 console.log('0-100',t100.toFixed(1),'0-200',t200.toFixed(1),'top',(c.speed*3.6)|0);
 let bd=0; while(c.speed>0.5){c.step(dt,{throttle:0,brake:1,steer:0});bd+=c.speed*dt;} console.log('brake dist',bd|0);
+
+// handling checks: stable at speed, turns, and recovers from a handbrake slide
+{
+  const mk=()=>{ const c=new Car(new Track(TRACKS[0]),new Track(TRACKS[0]).gridSlot(0)); c.walls=()=>{}; c.progress=()=>{}; c.d=0; return c; };
+  const run=(c,s,inp)=>{ for(let i=0;i<s*120;i++) c.step(dt,inp); };
+  for(const kmh of [60,120,220]){ const c=mk(); c.vx=Math.sin(c.h)*kmh/3.6; c.vz=Math.cos(c.h)*kmh/3.6; c.omega.fill(kmh/3.6/0.34); c.gear=kmh<80?2:kmh<150?3:5;
+    run(c,3,{throttle:0.5,brake:0,steer:1}); const lat=Math.abs(c.r*c.speed)/9.81, beta=Math.atan2(c.vx*Math.cos(c.h)-c.vz*Math.sin(c.h),c.forward)*57.3;
+    console.log('full lock at',kmh,'latG',lat.toFixed(2),'bodyslip',beta.toFixed(1)); }
+  for(const tc of [true,false]){ const c=mk(); run(c,5,{throttle:1,brake:0,steer:0}); run(c,0.6,{throttle:0.3,brake:0,steer:0.7,handbrake:true,tc}); run(c,2.5,{throttle:0.3,brake:0,steer:0,tc});
+    console.log('after handbrake tc',tc,'yawRate',c.r.toFixed(2),'kmh',(c.speed*3.6)|0); }
+  const c=mk(); run(c,3,{throttle:0,brake:0,steer:0}); console.log('at rest speed',c.speed.toFixed(3),'r',c.r.toFixed(3));
+  run(c,2,{throttle:0,brake:1,steer:0}); console.log('reverse kmh',(c.forward*3.6).toFixed(0));
+}

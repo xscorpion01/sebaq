@@ -11,20 +11,21 @@ body.racing{cursor:none}
 body.racing:has(#pause:not([hidden])),body.racing:has(#results:not([hidden])){cursor:auto}
 #gl{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #menu{position:fixed;top:0;bottom:0;right:0;width:min(440px,100vw);padding:2.5vh 24px;overflow-y:auto;background:linear-gradient(to left,rgba(8,10,16,.94) 70%,rgba(8,10,16,0))}
-h1{font-size:clamp(34px,6vh,58px);font-style:italic;color:#ffcc33;line-height:1.2}
-.row{display:flex;justify-content:space-between;align-items:center;width:100%;border:2px solid transparent;border-radius:10px;background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:clamp(13px,2vh,17px);padding:.75vh 14px;margin-top:.6vh;cursor:pointer;text-align:right}
+h1{font-size:clamp(28px,4.8vh,52px);font-style:italic;color:#ffcc33;line-height:1.2}
+.row{display:flex;justify-content:space-between;align-items:center;width:100%;border:2px solid transparent;border-radius:10px;background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:clamp(13px,2vh,17px);padding:.45vh 14px;margin-top:.45vh;cursor:pointer;text-align:right}
 .row.go{background:#d81f26;font-size:clamp(17px,2.8vh,24px);font-weight:700}
 button.focus{border-color:#ffcc33!important;box-shadow:0 0 14px rgba(255,204,51,.45)}
 .row.off{opacity:.45}
 .val b{padding:0 8px;color:#ffcc33}
 h3{margin:1.5vh 0 .5vh;font-size:15px;color:#9fb0c8}
  #players{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.slot{border:2px dashed #ffffff33;border-radius:10px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;color:#aab4c6;min-height:74px}
+.slot{border:2px dashed #ffffff33;border-radius:10px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;color:#aab4c6;min-height:0;line-height:1.35}
 .slot>b{color:#fff;font-size:14px}.slot.on{border:2px solid var(--c);background:rgba(255,255,255,.08);color:#fff}
 i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-left:8px;vertical-align:-2px;border:1px solid #fff8}
 #room b{font-size:34px;letter-spacing:6px;color:#ffcc33}
 .help{font-size:12px;color:#aab4c6;line-height:1.8;margin-top:1.2vh}
-#msg{color:#ff9a7a;margin-top:6px;font-size:14px}#record{color:#ffcc33;font-size:13px;margin-top:6px}
+#fps{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);font-size:12px;color:#ddd;background:#0008;padding:1px 8px;border-radius:6px;direction:ltr;z-index:4}
+#gpu{color:#ffb020;font-size:13px}#msg{color:#ff9a7a;margin-top:6px;font-size:14px}#record{color:#ffcc33;font-size:13px;margin-top:6px}
 .box{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:5}
 .card{background:#12151e;border:1px solid #2c3344;border-radius:16px;padding:26px;min-width:320px;max-width:92vw;max-height:92vh;overflow:auto;text-align:center}
 .card .row{justify-content:center}
@@ -51,7 +52,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
 <div id="menu">
   <h1>سباق 🏎️</h1>
   <div id="rows"></div>
-  <div id="msg"></div><div id="room"></div>
+  <div id="gpu"></div><div id="msg"></div><div id="room"></div>
   <h3>اللاعيبة (split screen)</h3><div id="players"></div><div id="pads" class="help"></div><div id="record"></div>
   <div class="help">
     <b>دراع:</b> A دخول/اختيار · B خروج · Start ابدأ<br>
@@ -59,11 +60,13 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
     RT بنزين · LT فرامل/رجوع · عصاية شمال توجيه · A هاندبريك<br>
     Y كاميرا · X رجّعني للطريق · B بص ورا · Start وقف مؤقت<br>
     <b>كيبورد 1:</b> WASD · Space هاندبريك · C كاميرا · R رجوع · Esc وقف<br>
-    <b>كيبورد 2:</b> الأسهم · Ctrl يمين هاندبريك · Shift يمين دخول
+    <b>كيبورد 2:</b> الأسهم · Ctrl يمين هاندبريك · Shift يمين دخول<br>
+    <small>السما: Poly Haven (CC0) · العشب: OpenGameArt (CC BY 3.0)</small>
   </div>
 </div>
 <div id="codebox" class="box" hidden><div class="card"><div>اكتب كود الغرفة</div><input id="code" maxlength="5" autocomplete="off"><button id="join" class="row">ادخل</button><button id="cancel" class="row">إلغاء</button></div></div>
 <div id="hud"></div>
+<div id="fps" hidden></div>
 <canvas id="map" width="300" height="300" hidden></canvas>
 <div id="pause" class="box" hidden><div class="card"><h3>وقف مؤقت</h3><button id="resume" class="row">كمّل</button><button id="restart" class="row">ابدأ من الأول</button><button id="quit" class="row">اخرج للقايمة</button></div></div>
 <div id="results" class="box" hidden><div class="card"><h1 id="title">النتيجة</h1><table id="table"></table><button id="again" class="row">سباق تاني (Start)</button><button id="tomenu" class="row">القايمة (A)</button><p id="wait">مستني صاحب الغرفة…</p><button id="leave" class="row">خروج</button></div></div>
