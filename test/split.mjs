@@ -6,7 +6,7 @@ const errors=[]; page.on('pageerror',e=>errors.push(e.message));
 await page.addInitScript(()=>{ const mk=i=>({index:i,id:'Fake Pad',connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))});
   window.__pads=[0,1,2,3].map(mk); navigator.getGamepads=()=>window.__pads;
   window.__btn=(p,b,on)=>{ window.__pads[p].buttons[b]={pressed:on,value:on?1:0}; }; });
-await page.goto('file://'+process.cwd()+'/dist/sebaq.html'); await page.waitForTimeout(3000);
+await page.goto('file://'+process.cwd()+'/dist/sebaq.html'); await page.waitForSelector('#loading',{state:'detached',timeout:120000}); await page.waitForTimeout(3000);
 const tap=async(p,b)=>{ await page.evaluate(([p,b])=>__btn(p,b,true),[p,b]); await page.waitForTimeout(600); await page.evaluate(([p,b])=>__btn(p,b,false),[p,b]); await page.waitForTimeout(600); };
 for(const p of [0,1,2,3]) await tap(p,0);
 await tap(1,2); await tap(2,3);   // pad 2: manual, pad 3: traction off

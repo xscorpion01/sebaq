@@ -9,6 +9,7 @@
 body{background:#000;color:#fff;font-family:"Segoe UI",Tahoma,Arial,sans-serif;overflow:hidden;user-select:none}
 body.racing{cursor:none}
 body.racing:has(#pause:not([hidden])),body.racing:has(#results:not([hidden])){cursor:auto}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#ffcc33;z-index:20;background:#07090f}
 #gl{position:fixed;inset:0;width:100vw;height:100vh;display:block}
 #menu{position:fixed;top:0;bottom:0;right:0;width:min(440px,100vw);padding:2.5vh 24px;overflow-y:auto;background:linear-gradient(to left,rgba(8,10,16,.94) 70%,rgba(8,10,16,0))}
 h1{font-size:clamp(28px,4.8vh,52px);font-style:italic;color:#ffcc33;line-height:1.2}
@@ -49,6 +50,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="loading">بحمّل…</div>
 <div id="menu">
   <h1>سباق 🏎️</h1>
   <div id="rows"></div>
@@ -61,7 +63,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
     Y كاميرا · X رجّعني للطريق · B بص ورا · Start وقف مؤقت<br>
     <b>كيبورد 1:</b> WASD · Space هاندبريك · C كاميرا · R رجوع · Esc وقف<br>
     <b>كيبورد 2:</b> الأسهم · Ctrl يمين هاندبريك · Shift يمين دخول<br>
-    <small>السما: Poly Haven (CC0) · العشب: OpenGameArt (CC BY 3.0)</small>
+    <small>العربية: Khronos CarConcept (CC BY 4.0) · السما: Poly Haven (CC0)</small>
   </div>
 </div>
 <div id="codebox" class="box" hidden><div class="card"><div>اكتب كود الغرفة</div><input id="code" maxlength="5" autocomplete="off"><button id="join" class="row">ادخل</button><button id="cancel" class="row">إلغاء</button></div></div>

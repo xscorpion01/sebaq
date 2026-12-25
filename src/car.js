@@ -1,6 +1,6 @@
 // Vehicle dynamics: 4 independent wheels (combined-slip tyres, wheel inertia),
 // sprung weight transfer, rear LSD, gearbox, aero. x/z world, h = heading, +yaw = left.
-const G=9.81, M=1350, IZ=2100, A=1.25, B=1.35, L=A+B, TRACK_W=1.62, HCG=0.46, RW=0.34, IW=1.3;
+const G=9.81, M=1350, IZ=2100, A=1.25, B=1.35, L=A+B, TRACK_W=1.82, HCG=0.46, RW=0.356, IW=1.3;
 const GEARS=[3.15,2.15,1.62,1.28,1.04,0.86], FINAL=3.7;
 export const REDLINE=7600, IDLE=900;
 const torque=r=>{ const u=r/REDLINE; return 500*Math.max(0.55, 1-1.1*(u-0.66)**2); };
@@ -156,13 +156,14 @@ export class Car {
     const i=loc.i, nx=t.lx[i], nz=t.lz[i];
     const sh=Math.sin(this.h), ch=Math.cos(this.h);
     let pen=0, side=0, px=0, pz=0;
-    for(const [f,l] of [[2.2,0.95],[2.2,-0.95],[-2.2,0.95],[-2.2,-0.95]]){
+    for(const [f,l] of [[2.1,1.05],[2.1,-1.05],[-2.05,1.05],[-2.05,-1.05]]){
       const ox=sh*f+ch*l, oz=ch*f-sh*l;
       const d=loc.d+ox*nx+oz*nz;
       const p=Math.abs(d)-t.limit;
       if(p>pen){ pen=p; side=Math.sign(d); px=ox; pz=oz; }
     }
     if(pen>0){
+      const v=this.speed; if(v>6) this.spark=[this.x+px,this.z+pz,Math.min(1,v/45)];     // metal scraping concrete
       this.x-=nx*side*pen; this.z-=nz*side*pen;
       this.impulse(px,pz,-nx*side,-nz*side,0.25,0.12);
     }
@@ -194,7 +195,7 @@ export function collide(a,b,ghostA,ghostB){
   for(const fa of [1.2,-1.2]) for(const fb of [1.2,-1.2]){
     const ax=a.x+Math.sin(a.h)*fa, az=a.z+Math.cos(a.h)*fa;
     const bx=b.x+Math.sin(b.h)*fb, bz=b.z+Math.cos(b.h)*fb;
-    let dx=ax-bx, dz=az-bz; const dist=Math.hypot(dx,dz), min=2.0;
+    let dx=ax-bx, dz=az-bz; const dist=Math.hypot(dx,dz), min=2.15;
     if(dist>=min||dist<1e-4) continue;
     dx/=dist; dz/=dist; const pen=min-dist;
     const rel=(a.vx-b.vx)*dx+(a.vz-b.vz)*dz;
@@ -207,6 +208,7 @@ export function collide(a,b,ghostA,ghostB){
       a.r+=(oaz*dx-oa*dz)*j*wa*0.12; b.r-=(obz*dx-ob*dz)*j*wb*0.12;
       const hit=Math.min(1,-rel/14);
       a.impact=Math.max(a.impact,hit); b.impact=Math.max(b.impact,hit);
+      if(rel<-1.5) a.spark=[(ax+bx)/2,(az+bz)/2,Math.min(1,-rel/10)];
     }
   }
 }

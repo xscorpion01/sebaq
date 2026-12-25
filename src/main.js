@@ -3,8 +3,9 @@ import { TRACKS, Track } from './tracks.js';
 import { Car, collide, REDLINE } from './car.js';
 import { Driver, DIFFICULTY } from './ai.js';
 import { buildWorld } from './world.js';
-import { buildCar } from './carmodel.js';
+import { buildCar, loadCarAssets } from './carmodel.js';
 import { createEffects } from './effects.js';
+import { createPost } from './post.js';
 import { initAudio, audioBlocked, engineVoice, thud, beep } from './audio.js';
 import { pollInput, rumble, padName } from './input.js';
 import { hostRoom, joinRoom } from './net.js';
@@ -15,7 +16,7 @@ const DT=1/120;
 
 const store={ get(){ try{ return JSON.parse(localStorage.getItem('sebaq')||'{}'); }catch{ return {}; } }, set(v){ try{ localStorage.setItem('sebaq',JSON.stringify(v)); }catch{} } };
 const saved=store.get();
-const settings={ track:0, laps:3, ai:5, diff:1, gfx:1, fps:1, mode:0, split:0, catchup:1, ...saved.settings };
+const settings={ track:0, laps:3, ai:5, diff:1, quality2:2, fps:1, mode:0, split:0, catchup:1, ...saved.settings };
 const POINTS=[10,8,6,5,4,3,2,1];
 let champ=null;           // {round, total, points:{key:n}, first}
 const newPlayer=(dev,color)=>({manual:0,tc:1,...prefs?.[dev],dev,color});
@@ -23,9 +24,11 @@ const records=saved.records||{};
 const prefs={...saved.players};
 const save=()=>{ for(const l of locals) prefs[l.dev]={manual:l.manual,tc:l.tc}; store.set({settings,records,players:prefs}); };
 
-const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:true,powerPreference:'high-performance'});
+const renderer=new THREE.WebGLRenderer({canvas:$('gl'),antialias:false,powerPreference:'high-performance'});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.shadowMap.type=THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate=false;
+const post=createPost(renderer);
 
 let locals=[];           // {dev,color}
 let net=null, members=new Map(), lobbyPlayers=[];
@@ -37,10 +40,11 @@ const freeColor=()=>{ const used=new Set([...locals.map(l=>l.color),...lobbyPlay
 const isClient=()=>net&&!net.host;
 const devName=d=>d==='kb1'?'كيبورد (WASD)':d==='kb2'?'كيبورد (أسهم)':'دراع '+(+d[3]+1);
 
+const desktop=navigator.userAgent.includes('Electron');
 function rows(){
   const c=isClient();
   const set=(label,key,values,opts={})=>({ label, value:values[settings[key]], disabled:opts.host&&c,
-    change:d=>{ const n=values.length; settings[key]=(settings[key]+d+n)%n; save(); if(key==='track'||key==='gfx') showBackdrop(); syncLobby(); } });
+    change:d=>{ const n=values.length; settings[key]=(settings[key]+d+n)%n; save(); if(key==='track'||key==='quality2') showBackdrop(); syncLobby(); } });
   const num=(label,key,min,max)=>({ label, value:settings[key], disabled:c, change:d=>{ const n=max-min+1; settings[key]=min+((settings[key]-min+d)%n+n)%n; save(); syncLobby(); } });
   const list=[
     { label:c?'مستني صاحب الغرفة يبدأ…':'🏁 ابدأ السباق', cls:'go', disabled:c, act:startPressed },
@@ -51,16 +55,18 @@ function rows(){
     set('النظام','mode',['سباق واحد','بطولة (3 حلبات)'],{host:true}),
     set('تقسيم الشاشة (لاعبين)','split',['فوق وتحت','جنب بعض']),
     set('مساعدة المتأخر','catchup',['مقفولة','شغالة'],{host:true}),
-    set('الجرافيكس','gfx',['خفيف','متوسط','عالي']),
+    set('الجرافيكس','quality2',['خفيف','متوسط','عالي','خرافي']),
     set('عداد الـ FPS','fps',['مخفي','ظاهر']),
   ];
   if(!net) list.push({label:'🌐 اعمل غرفة أونلاين',act:createRoom},{label:'🔑 ادخل غرفة بالكود',act:askCode});
   else list.push({label:'خروج من الغرفة',act:()=>leaveRoom('')});
-  list.push({label:'⛶ ملء الشاشة (F)',act:fullscreen});
+  // the desktop app is already full screen (F11 toggles) and needs a way out from a gamepad
+  if(desktop) list.push({label:'🚪 اقفل اللعبة',act:()=>window.close()});
+  else list.push({label:'⛶ ملء الشاشة (F)',act:fullscreen});
   return list;
 }
 function renderMenu(){
-  if(race) return;
+  if(race||!backdrop) return;
   const list=rows(); focus=Math.min(focus,list.length-1);
   $('rows').replaceChildren(...list.map((r,i)=>{
     const el=document.createElement('button'); el.className='row '+(r.cls||'')+(i===focus?' focus':'')+(r.disabled?' off':'');
@@ -86,10 +92,10 @@ addEventListener('pointerdown',initAudio);
 
 function showBackdrop(){
   backdrop?.dispose();
-  renderer.shadowMap.enabled=settings.gfx>0;
+  renderer.shadowMap.enabled=settings.quality2>0;
   const track=new Track(TRACKS[settings.track]);
-  const world=buildWorld(renderer,track,settings.gfx);
-  const models=[0,1,2].map(k=>{ const slot=track.gridSlot(k), m=buildCar(COLORS[k][0],settings.gfx); m.group.position.set(slot.x,0,slot.z); m.group.rotation.y=slot.h; world.scene.add(m.group); return m; });
+  const world=buildWorld(renderer,track,settings.quality2);
+  const models=[0,1,2].map(k=>{ const slot=track.gridSlot(k), m=buildCar(COLORS[k][0],settings.quality2); m.group.position.set(slot.x,0,slot.z); m.group.rotation.y=slot.h; world.scene.add(m.group); return m; });
   const slot=track.gridSlot(0);
   backdrop={track,world,slot,t:0,cam:new THREE.PerspectiveCamera(45,1,0.3,9000), dispose(){ models.forEach(m=>m.dispose()); world.dispose(); }};
 }
@@ -167,16 +173,19 @@ function startPressed(dev,nextRound){
 function startRace(config){
   if(race) endRace(true);
   backdrop?.dispose(); backdrop=null;
-  renderer.shadowMap.enabled=settings.gfx>0;
+  renderer.shadowMap.enabled=settings.quality2>0;
   const track=new Track(TRACKS[config.track]);
-  const world=buildWorld(renderer,track,settings.gfx);
   const me=net?net.id:'local';
+  // split screen: small views keep the detailed model only for the car right in front of the camera
+  const players=config.grid.filter(g=>g.owner===me&&!g.ai).length;
+  const near=players>2?12:players===2?18:undefined;
+  const world=buildWorld(renderer,track,settings.quality2,players);
   const cars=config.grid.map((g,idx)=>{
     const car=new Car(track,track.gridSlot(idx)); car.id=idx; car.key=g.key; car.draft=0; car.owner=g.owner; car.isAI=!!g.ai; car.color=g.color;
     car.mine=g.owner===me;
     car.name=g.ai?'كمبيوتر '+COLORS[g.color][1]:(car.mine?'لاعب '+(g.li+1):'أونلاين '+COLORS[g.color][1]);
     if(g.ai&&car.mine){ car.driver=new Driver(track,config.diff,idx); car.power=car.driver.power; }
-    car.model=buildCar(COLORS[g.color][0],settings.gfx); world.scene.add(car.model.group);
+    car.model=buildCar(COLORS[g.color][0],settings.quality2,{interior:!g.ai&&car.mine,near}); world.scene.add(car.model.group);
     if(!g.ai&&car.mine) car.local=locals[g.li];
     return car;
   });
@@ -184,14 +193,14 @@ function startRace(config){
     const el=document.createElement('div'); el.className='view';
     el.innerHTML='<div class="tl"><div class="pos"></div><div class="lap"></div></div><div class="tr"></div><div class="speed"><div class="rpm"><i></i></div><span class="gear"></span><span class="kmh"></span><small>km/h</small></div><div class="note"></div>';
     $('hud').appendChild(el);
-    if(world.night&&cars.filter(c=>c.local).length<3){ const l=new THREE.SpotLight(0xfff0d0,600,90,0.55,0.5,1.7); l.position.set(0,0.9,2); l.target.position.set(0,0,22); car.model.group.add(l,l.target); }
+    if(world.night&&cars.filter(c=>c.local).length<3){ const l=new THREE.SpotLight(0xfff0d0,16,70,0.5,0.6,1.1); l.position.set(0,0.9,2); l.target.position.set(0,0.1,22); car.model.group.add(l,l.target); }
     return { car, el, cam:new THREE.PerspectiveCamera(62,1,0.2,9000), mode:0, yaw:car.h, init:false, note:'', noteT:0, resetCd:0, ref:sel=>el.querySelector(sel) };
   });
   if(views.length>2) world.sun.castShadow=false;          // shadows cost a pass per view
   if(!views.length){ const el=document.createElement('div'); $('hud').appendChild(el); }
   initAudio();
   for(const v of views) v.car.voice=engineVoice();
-  race={ config, track, world, cars, views, laps:config.laps, fx:createEffects(world.scene), time:-3.6, acc:0, netAcc:0, paused:false, over:false, firstFinish:0, lastCount:4, pauseFocus:0 };
+  race={ config, track, world, cars, views, laps:config.laps, fx:createEffects(world.scene,{theme:track.def.theme,cars}), time:-3.6, acc:0, netAcc:0, paused:false, over:false, firstFinish:0, lastCount:4, pauseFocus:0 };
   cars.forEach(c=>c.model.update(c,0));
   document.body.classList.add('racing'); $('menu').hidden=true; $('results').hidden=true; $('pause').hidden=true; $('map').hidden=false;
 }
@@ -299,11 +308,17 @@ $('resume').onclick=()=>setPause(false); $('restart').onclick=()=>{ const ch=rac
 /* ---------------- camera, HUD, rendering ---------------- */
 function camera(v,inp,dt){
   const c=v.car, cam=v.cam;
+  const shot=window.__sebaq?.photo?.(c);
+  if(shot){ cam.position.set(...shot.pos); cam.lookAt(...shot.at); cam.userData.fov=shot.fov; return; }
   const fwd=c.forward, velYaw=fwd>8?Math.atan2(c.vx,c.vz):c.h;
   const target=c.h+Math.atan2(Math.sin(velYaw-c.h),Math.cos(velYaw-c.h))*0.3;
   v.yaw+=Math.atan2(Math.sin(target-v.yaw),Math.cos(target-v.yaw))*(v.init?1-Math.exp(-dt*14):1);
   const back=inp?.look?Math.PI:0;
-  if(v.mode<2){
+  if(v.mode===4){
+    const y=c.h+back, e=c.model.eye;
+    cam.position.copy(e); c.model.group.updateMatrixWorld(); c.model.group.localToWorld(cam.position);
+    cam.lookAt(cam.position.x+Math.sin(y)*10,cam.position.y-0.72,cam.position.z+Math.cos(y)*10);
+  } else if(v.mode<2){
     const dist=v.mode===0?6.6:10, hgt=v.mode===0?2.2:3.6, y=v.yaw+back;
     cam.position.set(c.x-Math.sin(y)*dist,hgt,c.z-Math.cos(y)*dist);
     cam.lookAt(c.x+Math.sin(y)*4,0.9,c.z+Math.cos(y)*4);
@@ -315,7 +330,7 @@ function camera(v,inp,dt){
   // small shake at speed and on kerbs/grass
   const shake=(c.surface?0.035:0)*Math.min(1,c.speed/20)+Math.max(0,c.speed-55)*0.0003;
   cam.position.x+=(Math.random()-0.5)*shake; cam.position.y+=(Math.random()-0.5)*shake;
-  cam.userData.fov=(v.mode<2?60:70)+Math.min(14,c.speed*0.16);
+  cam.userData.fov=(v.mode<2?60:v.mode===4?68:70)+Math.min(14,c.speed*0.16);
   v.init=true;
 }
 function layout(n,w,h){
@@ -362,15 +377,21 @@ function adapt(ms){
   else if(frameAvg<17.5&&resScale<1){ resScale=Math.min(1,resScale+0.05); resWait=4000; }
 }
 function resize(){
-  const w=innerWidth,h=innerHeight, pr=[0.75,Math.min(devicePixelRatio,1),Math.min(devicePixelRatio,1.25)][settings.gfx]*(race?resScale:1);
+  const w=innerWidth,h=innerHeight, pr=[0.75,Math.min(devicePixelRatio,1),Math.min(devicePixelRatio,1.15),Math.min(devicePixelRatio,1.5)][settings.quality2]*(race?resScale:1);
   if(size[0]!==w||size[1]!==h||size[2]!==pr){ size=[w,h,pr]; renderer.setPixelRatio(pr); renderer.setSize(w,h); }
 }
-function renderView(world,cam,rect){
-  const [x,y,w,h]=rect;
-  renderer.setViewport(x,size[1]-y-h,w,h); renderer.setScissor(x,size[1]-y-h,w,h); renderer.setScissorTest(true);
+let mirrorOn=true;
+function renderView(world,cam,rect,speed=0,cockpit=false){
+  const [x,y,w,h]=rect, view=[x,size[1]-y-h,w,h];
   const aspect=w/h, fov=cam.userData.fov||(cam.userData.fov=cam.fov);
   if(cam.aspect!==aspect||cam.userData.applied!==fov){ cam.userData.applied=fov; cam.aspect=aspect; cam.fov=aspect>2.4?fov*0.75:aspect<1.1?Math.min(95,fov*1.18):fov; cam.updateProjectionMatrix(); }
-  renderer.toneMappingExposure=world.exposure; renderer.render(world.scene,cam);
+  cam.updateMatrixWorld();
+  renderer.shadowMap.needsUpdate=true;
+  if(world.mirror){ if(mirrorOn) world.mirror.render(renderer,cam); else world.mirror.off(); }
+  if(settings.quality2===0){       // lightest: straight to the screen
+    renderer.setViewport(...view); renderer.setScissor(...view); renderer.setScissorTest(true);
+    renderer.toneMappingExposure=world.look.exposure; renderer.render(world.scene,cam);
+  } else post.render(world.scene,cam,view,settings.quality2,{...world.look,speed,drops:cockpit&&world.night,time:performance.now()/1000%600});
 }
 
 /* ---------------- main loop ---------------- */
@@ -401,7 +422,7 @@ function menuFrame(inputs,dt){
   b.cam.position.set(b.slot.x+Math.sin(a)*11,2.3,b.slot.z+Math.cos(a)*11);
   b.cam.lookAt(b.slot.x-Math.cos(a)*3.5,0.8,b.slot.z+Math.sin(a)*3.5);
   b.world.focus(b.slot.x,b.slot.z);
-  renderView(b.world,b.cam,[0,0,size[0],size[1]]);
+  mirrorOn=true; renderView(b.world,b.cam,[0,0,size[0],size[1]]);
 }
 
 function raceFrame(inputs,dt){
@@ -419,11 +440,11 @@ function raceFrame(inputs,dt){
     for(const s of Object.values(inputs)) if((s.ok||s.start)&&R.overT>2){ if(!isClient()){ if(s.start||race.config.champ) again(); else quitRace(); } break; }
     if(race!==R) return;
   }
-  const frozen=R.paused&&!net;
+  const frozen=(R.paused&&!net)||R.freeze;
   for(const v of R.views){
     const c=v.car, s=inputs[c.local.dev]||{};
     if(!R.paused){
-      if(s.cam) v.mode=(v.mode+1)%4;
+      if(s.cam) v.mode=(v.mode+1)%5;
       if(s.up) c.up=true; if(s.down) c.down=true;
       v.resetCd-=dt;
       if(s.reset&&v.resetCd<=0&&R.time>0&&!c.finished){ c.resetToTrack(); v.resetCd=3; v.init=false; }
@@ -439,7 +460,7 @@ function raceFrame(inputs,dt){
     if(net){ R.netAcc+=dt; if(R.netAcc>=1/30){ R.netAcc=0; sendStates(); } }
     R.cars.forEach(c=>c.model.update(c,dt));
     R.world.animate(R.time);
-    R.fx.update(R.cars,dt,R.track.def.theme==='desert');
+    R.fx.update(R.cars,dt);
   }
   for(const v of R.views){
     const c=v.car, s=inputs[c.local.dev];
@@ -456,10 +477,15 @@ function raceFrame(inputs,dt){
   if(R.over){ R.overT+=dt; if((R.overT%1)<dt) showResults(); }
 
   const [W,H]=size, rects=layout(R.views.length,W,H), standing=order();
-  R.views.forEach((v,i)=>{ if(R.views.length>2) v.el.classList.add(i%2?'rc':'lc'); R.world.focus(v.car.x,v.car.z); renderView(R.world,v.cam,rects[i]); hud(v,rects[i],standing); });
+  mirrorOn=R.views.length<3; R.world.startLights(R.time);
+  R.views.forEach((v,i)=>{ if(R.views.length>2) v.el.classList.add(i%2?'rc':'lc'); R.world.focus(v.car.x,v.car.z);
+    const inside=v.mode===4; if(inside) v.car.model.glass.forEach(m=>m.visible=false);
+    R.world.wind(v.car.vx,v.car.vz);
+    renderView(R.world,v.cam,rects[i],Math.max(0,Math.min(1,(v.car.speed-28)/55))*(inside?0.035:0.06),inside); hud(v,rects[i],standing);
+    if(inside) v.car.model.glass.forEach(m=>m.visible=true); });
   if(R.views.length===3||!R.views.length){           // spare screen follows the leader
     const lead=standing[0]; R.tv||={car:lead,cam:new THREE.PerspectiveCamera(55,1,0.3,9000),mode:1,yaw:lead.h,init:false};
-    R.tv.car=lead; camera(R.tv,null,dt); R.world.focus(lead.x,lead.z); renderView(R.world,R.tv.cam,rects[3]||rects[0]);
+    R.tv.car=lead; camera(R.tv,null,dt); R.world.focus(lead.x,lead.z); R.world.wind(lead.vx,lead.vz); renderView(R.world,R.tv.cam,rects[3]||rects[0]);
   }
   $('map').className='n'+Math.max(1,R.views.length)+(settings.split===1&&R.views.length===2?' side':'');
   minimap();
@@ -468,7 +494,7 @@ function raceFrame(inputs,dt){
 let prev=performance.now(), meterT=0, meterN=0;
 { const gl=renderer.getContext(), info=gl.getExtension('WEBGL_debug_renderer_info');
   const name=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
-  if(/swiftshader|llvmpipe|basic render/i.test(name)) $('gpu').textContent='⚠ المتصفح مش مستخدم كارت الشاشة، وده بيعمل تأخير كبير. فعّل Hardware acceleration من إعدادات المتصفح.'; }
+  if(/swiftshader|llvmpipe|basic render/i.test(name)) $('gpu').textContent='⚠ اللعبة مش شغالة على كارت الشاشة، وده بيعمل تأخير كبير. حدّث تعريف الكارت، ولو بتلعب من المتصفح فعّل Hardware acceleration.'; }
 function frame(now){
   const dt=Math.min(0.1,Math.max(0,(now-prev)/1000)); prev=now;
   if(race&&!document.hidden) adapt(dt*1000);
@@ -482,6 +508,7 @@ function frame(now){
 addEventListener('gamepaddisconnected',e=>{ const dev='pad'+e.gamepad.index; if(race){ if(race.views.some(v=>v.car.local.dev===dev)&&!race.paused) setPause(true); } else { locals=locals.filter(l=>l.dev!==dev); syncLobby(); renderMenu(); } });
 addEventListener('gamepadconnected',()=>renderMenu());
 
-showBackdrop(); renderMenu();
-renderer.setAnimationLoop(frame);
-window.__sebaq={ get race(){ return race; }, get net(){ return net; }, get locals(){ return locals; }, settings, step:n=>{ for(let i=0;i<n;i++) step(DT,{}); } };
+loadCarAssets().then(()=>{ $('loading').remove(); showBackdrop(); renderMenu(); renderer.setAnimationLoop(frame); })
+  .catch(e=>{ $('loading').textContent='حصل خطأ في التحميل: '+e.message; console.error(e); });
+window.__sebaq={ photo:null, start:()=>{ if(!locals.length) locals.push(newPlayer('kb1',0)); startPressed('kb1'); }, quit:()=>endRace(), get race(){ return race; }, get net(){ return net; }, get locals(){ return locals; }, settings, step:n=>{ for(let i=0;i<n;i++) step(DT,{}); },
+  stats:()=>{ const i=renderer.info; i.autoReset=false; i.reset(); frame(performance.now()); const s={calls:i.render.calls,triangles:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries}; i.autoReset=true; return s; } };

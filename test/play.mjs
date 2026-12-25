@@ -7,11 +7,11 @@ const errors=[]; page.on('pageerror',e=>errors.push(e.message)); page.on('consol
 await page.addInitScript(()=>{ const mk=i=>({index:i,id:'Fake Pad',connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false,value:0}))});
   window.__pads=[mk(0),mk(1)]; navigator.getGamepads=()=>window.__pads;
   window.__btn=(p,b,on)=>{ window.__pads[p].buttons[b]={pressed:on,value:on?1:0}; }; });
-await page.goto(url); await page.waitForTimeout(4000);
+await page.goto(url); await page.waitForSelector("#loading",{state:"detached",timeout:120000}); await page.waitForTimeout(4000);
 const tap=async(p,b)=>{ await page.evaluate(([p,b])=>__btn(p,b,true),[p,b]); await page.waitForTimeout(700); await page.evaluate(([p,b])=>__btn(p,b,false),[p,b]); await page.waitForTimeout(700); };
 await page.screenshot({path:'test/menu.png'});
 for(let i=0;i<3;i++){
-  await page.evaluate(i=>{ __sebaq.settings.track=i; __sebaq.settings.gfx=2; },i);
+  await page.evaluate(i=>{ __sebaq.settings.track=i; __sebaq.settings.quality2=2; },i);
   if(i===0){ await tap(0,0); }
   await tap(0,9);
   await page.waitForTimeout(2000);

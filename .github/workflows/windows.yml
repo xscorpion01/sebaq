@@ -1,0 +1,32 @@
+# builds the Windows app and puts it on the Releases page
+name: Windows build
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'desktop/**', 'tools/make-exe.mjs', 'build.mjs', 'package.json', 'package-lock.json', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-build
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run exe
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" release/win64/Sebaq-win64.zip --target "$GITHUB_SHA" --latest \
+            --title "سباق - نسخة ويندوز ${GITHUB_RUN_NUMBER}" \
+            --notes "نزّل Sebaq-win64.zip، فك الضغط، وشغّل Sebaq/Sebaq.exe. لو ويندوز قال Windows protected your PC دوس More info وبعدين Run anyway (البرنامج مش متوقّع رقمياً)."
