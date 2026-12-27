@@ -1,6 +1,6 @@
 // screenshots for checking the look: node test/shots.mjs [quality] [tracks]
 import { chromium } from 'playwright-core';
-const Q=+(process.argv[2]??3), tracks=(process.argv[3]||'0,1,2').split(',').map(Number);
+const Q=+(process.argv[2]??3), tracks=(process.argv[3]||'0,1,2,3').split(',').map(Number);
 const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const page=await browser.newPage({viewport:{width:1280,height:720}});
 const errors=[]; page.on('pageerror',e=>errors.push(e.message)); page.on('console',m=>{ if((m.type()==='error'||m.type()==='warning')&&!/GL Driver|ReadPixels/.test(m.text())) errors.push(m.text().slice(0,400)); });

@@ -18,10 +18,10 @@ await shoot('four'); await toMenu();
 await tap(3,1); await shoot('three'); await toMenu();
 await tap(2,1); await page.evaluate(()=>{ __sebaq.settings.split=1; __sebaq.settings.mode=1; __sebaq.settings.laps=1; });
 await shoot('side');
-for(let round=0;round<3;round++){
+for(let round=0;round<4;round++){
   await page.evaluate(()=>{ const r=__sebaq.race; __sebaq.step(120*5); for(const c of r.cars) if(c.local){ c.total=r.laps*r.track.length-1; c.lap=r.laps-1; c.vx=Math.sin(c.h)*20; c.vz=Math.cos(c.h)*20; } __sebaq.step(120); });
   await page.waitForFunction(()=>__sebaq.race.over,null,{timeout:30000}); await page.waitForTimeout(3500);
   console.log('round',round,await page.evaluate(()=>({track:__sebaq.race.track.def.id,title:document.getElementById('title').textContent,pts:__sebaq.race.config.champ.points})));
-  if(round===2) await page.screenshot({path:'test/champ.png'}); else { await page.waitForFunction(()=>__sebaq.race.overT>2.1,null,{timeout:90000}); await tap(0,9); await page.waitForFunction(n=>__sebaq.race.config.champ.round===n,round+1,{timeout:30000}); }
+  if(round===3) await page.screenshot({path:'test/champ.png'}); else { await page.waitForFunction(()=>__sebaq.race.overT>2.1,null,{timeout:90000}); await tap(0,9); await page.waitForFunction(n=>__sebaq.race.config.champ.round===n,round+1,{timeout:30000}); }
 }
 console.log('errors',errors); await browser.close();

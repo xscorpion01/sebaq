@@ -12,7 +12,7 @@ for(const players of [1,4]){
   await page.goto('file://'+process.cwd()+'/dist/sebaq.html'); await page.waitForSelector('#loading',{state:'detached',timeout:180000});
   const press=async(p,b)=>{ for(const on of [true,false]){ await page.evaluate(([p,b,on])=>{ __pads[p].buttons[b]={pressed:on,value:on?1:0}; },[p,b,on]); await page.waitForFunction(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))); } };
   for(let p=0;p<players;p++) await press(p,0);
-  for(const track of [0,1,2]){
+  for(const track of [0,1,2,3]){
     await page.evaluate(t=>{ __sebaq.settings.track=t; },track);
     await press(0,9);
     await page.waitForFunction(()=>__sebaq.race,null,{timeout:120000});

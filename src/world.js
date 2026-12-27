@@ -8,6 +8,9 @@ import waterUrl from './assets/water.jpg';
 import { rng, canvasTex } from './util.js';
 import { fbm, dataTex, asphalt, sand, scrub, frondTex, leafTex, tuftTex, fenceTex, signTex, facade, crowdAtlas, BRANDS } from './textures.js';
 import { createReflection } from './reflect.js';
+import { createLine } from './line.js';
+import { dawnSky } from './sky.js';
+import { buildLuxor } from './luxor.js';
 
 // sunU = horizontal position of the sun inside each sky photo
 const THEMES={
@@ -17,12 +20,17 @@ const THEMES={
           look:{bloom:0.16,threshold:1.6,rays:0.55,flare:0.6,saturation:1.12,contrast:1.06,tint:[1.05,0.99,0.95],shadows:[0.0,0.008,0.02]} },
   night:{ hdr:nightHdr, sunU:0.2822, elev:40, exposure:1.3, bg:0.45, env:1.45, sun:0x9fb4ff, sunI:1.15, hemi:[0x6a7ab8,0x4a3828,1.45], fog:[110,1150], trim:['#9a9a9e','#c9a227'],
           look:{bloom:0.45,threshold:1.3,rays:0,flare:0,saturation:1.15,contrast:1.07,tint:[0.96,0.99,1.08],shadows:[0.0,0.004,0.022]} },
+  // no photo: the sunrise sky is painted by sky.js
+  luxor:{ sunU:0.556, elev:16, exposure:1.05, bg:1.0, env:0.95, sun:0xffb575, sunI:3.3, hemi:[0xe4cfe0,0xa87448,0.62], fog:[260,2600], trim:['#e8dcc0','#9c3d28'],
+          look:{bloom:0.18,threshold:1.45,rays:0.6,flare:0.6,saturation:1.1,contrast:1.05,tint:[1.05,0.99,0.93],shadows:[0.012,0.006,0.014]} },
 };
+const sunOf=th=>{ const el=THREE.MathUtils.degToRad(th.elev), ph=(th.sunU-0.5)*Math.PI*2; return new THREE.Vector3(Math.cos(el)*Math.cos(ph),Math.sin(el),Math.cos(el)*Math.sin(ph)); };
 
 const cache=new Map();
 const once=(k,f)=>{ let v=cache.get(k); if(!v) cache.set(k,v=f()); return v; };
 function sky(theme){
   return once('sky-'+theme,()=>{
+    if(!THEMES[theme].hdr) return dawnSky(sunOf(THEMES[theme]));
     const d=new HDRLoader().parse(THEMES[theme].hdr.slice().buffer);
     const tex=new THREE.DataTexture(d.data,d.width,d.height,THREE.RGBAFormat,d.type);
     Object.assign(tex,{mapping:THREE.EquirectangularReflectionMapping,colorSpace:THREE.LinearSRGBColorSpace,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,flipY:true,needsUpdate:true});
@@ -33,9 +41,9 @@ function sky(theme){
   });
 }
 let waterImg;
-function waterTex(){
+function waterTex(across=180){
   waterImg||=Object.assign(new Image(),{src:waterUrl});
-  const t=new THREE.Texture(waterImg); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(180,360); t.anisotropy=8;
+  const t=new THREE.Texture(waterImg); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(across,360); t.anisotropy=8;
   if(waterImg.complete&&waterImg.width) t.needsUpdate=true; else waterImg.addEventListener('load',()=>t.needsUpdate=true,{once:true});
   return t;
 }
@@ -70,7 +78,7 @@ function trackDistance(track,reach){
 }
 
 export function buildWorld(renderer, track, quality, players=1){
-  const kind=track.def.theme, th=THEMES[kind], night=kind==='night', coast=kind==='coast', desert=kind==='desert', r=rng(12345);
+  const kind=track.def.theme, th=THEMES[kind], night=kind==='night', coast=kind==='coast', desert=kind==='desert', luxor=kind==='luxor', sandy=desert||luxor, r=rng(12345);
   const scene=new THREE.Scene();
   const add=(geo,mat,shadow=false,rec=false)=>{ const m=new THREE.Mesh(geo,mat); m.castShadow=shadow; m.receiveShadow=rec; scene.add(m); return m; };
   const std=o=>new THREE.MeshStandardMaterial(o);
@@ -78,8 +86,7 @@ export function buildWorld(renderer, track, quality, players=1){
 
   /* ---- sky, light ---- */
   const photo=sky(kind);
-  const el=THREE.MathUtils.degToRad(th.elev), ph=(th.sunU-0.5)*Math.PI*2;
-  const sunDir=new THREE.Vector3(Math.cos(el)*Math.cos(ph),Math.sin(el),Math.cos(el)*Math.sin(ph));
+  const sunDir=sunOf(th);
   scene.background=photo.tex; scene.backgroundIntensity=th.bg;
   const pm=new THREE.PMREMGenerator(renderer);
   let envRT;
@@ -108,10 +115,15 @@ export function buildWorld(renderer, track, quality, players=1){
     return (noiseA[y0*256+x0]*(1-tx)+noiseA[y0*256+x1]*tx)*(1-ty)+(noiseA[y1*256+x0]*(1-tx)+noiseA[y1*256+x1]*tx)*ty; };
   const smooth=(a,b,v)=>{ const t=Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); };
   const shore=track.minX-48;
+  const bank=track.maxX+45, far=bank+320;          // the Nile runs along the east side
   const height=(x,z)=>{
     if(night) return 0;
     const away=smooth(track.limit+9,track.limit+100,dist(x,z));
     if(coast&&x<shore+18) return -smooth(shore+18,shore-30,x)*3;
+    if(luxor){
+      if(x>bank-20) return -smooth(bank-20,bank+8,x)*3.5;
+      return (Math.max(0,noise(x,z,520)-0.45)*30*smooth(bank-60,bank-300,x)+Math.max(0,noise(x+300,z,150)-0.5)*4*smooth(bank-20,bank-90,x))*away;
+    }
     let h=desert? Math.max(0,noise(x,z,620)-0.42)*34+Math.max(0,noise(x+300,z,170)-0.5)*7
                 : Math.max(0,noise(x,z,700)-0.36)*70*smooth(shore+30,shore+260,x)+noise(x,z,90)*1.6;
     if(desert) h*=1-0.85*Math.max(0,1-Math.hypot(x-cx-110,z-cz-720)/680);   // flat plateau for the pyramids
@@ -123,11 +135,13 @@ export function buildWorld(renderer, track, quality, players=1){
     paving.repeat.set(1200,1200);
     ground=add(new THREE.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),std({map:paving,roughness:0.75}),false,true); ground.position.set(cx,-0.06,cz);
   } else {
-    const soil=once('soil-'+kind,desert?sand:scrub);
-    const rep=desert?14:9;        // metres per tile
+    const soil=once(sandy?'soil-desert':'soil-coast',sandy?sand:scrub);
+    const rep=sandy?14:9;        // metres per tile
+    // irrigated fields between the desert and the river
+    const CROPS=[[0.3,0.74,0.2],[0.46,0.9,0.24],[1.0,0.9,0.42],[0.62,0.5,0.38],[0.26,0.62,0.22]];
     const terrainMat=std({map:soil.map,normalMap:soil.normal,normalScale:new THREE.Vector2(0.55,0.55),roughness:0.96,vertexColors:true});
     soil.map.repeat.set(1,1); soil.normal.repeat.set(1,1);
-    const x0=coast?shore-140:track.minX-650, x1=track.maxX+650, z0=track.minZ-650, z1=track.maxZ+950;
+    const x0=coast?shore-140:track.minX-650, x1=luxor?bank+12:track.maxX+650, z0=track.minZ-650, z1=track.maxZ+950;
     const step=7, nx=Math.ceil((x1-x0)/step), nz=Math.ceil((z1-z0)/step), chunk=40;
     for(let a=0;a<nx;a+=chunk) for(let b=0;b<nz;b+=chunk){       // tiles so off-screen ground is culled
       const w=Math.min(chunk,nx-a), d=Math.min(chunk,nz-b), pos=[], uv=[], col=[], idx=[];
@@ -136,6 +150,11 @@ export function buildWorld(renderer, track, quality, players=1){
         pos.push(x,h-0.07,z); uv.push(x/rep,z/rep);
         const tone=0.82+noise(x+900,z+100,260)*0.36;
         if(coast&&x<shore+22){ const s=smooth(shore+22,shore,x); col.push(tone*(1+s*1.3),tone*(1+s*0.65),tone*(1+s*0.9)); }
+        else if(luxor){
+          const green=smooth(bank-240,bank-130,x+(noise(x,z,90)-0.5)*90)*smooth(track.limit+2,track.limit+12,dist(x,z));
+          const crop=CROPS[Math.abs((Math.floor(x/31)*7+Math.floor(z/47)*13)%CROPS.length)], wet=1-0.45*smooth(bank-9,bank+2,x);
+          col.push((tone+(crop[0]*tone-tone)*green)*wet,(tone*0.97+(crop[1]*tone-tone*0.97)*green)*wet,(tone*0.93+(crop[2]*tone-tone*0.93)*green)*wet);
+        }
         else col.push(tone,tone*(desert?0.98:1),tone*(desert?0.95:0.94));
       }
       for(let j=0;j<d;j++) for(let i=0;i<w;i++){ const p=j*(w+1)+i; idx.push(p,p+w+1,p+1, p+1,p+w+1,p+w+2); }
@@ -144,25 +163,34 @@ export function buildWorld(renderer, track, quality, players=1){
     }
     // flat land beyond the detailed tiles
     const farTex=soil.map.clone(); farTex.repeat.set(6000/rep,6000/rep); farTex.needsUpdate=true;
-    ground=add(new THREE.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),std({map:farTex,roughness:1}),false,false); ground.position.set(coast?shore-140+3000:cx,coast?-4:-0.6,cz);
+    ground=add(new THREE.PlaneGeometry(6000,6000).rotateX(-Math.PI/2),std({map:farTex,roughness:1}),false,false); ground.position.set(coast?shore-140+3000:luxor?bank+8-3000:cx,coast||luxor?-4:-0.6,cz);
+    if(luxor){   // the far bank of the Nile
+      const green=add(new THREE.PlaneGeometry(2600,6000).rotateX(-Math.PI/2),std({color:0x57702c,roughness:1})); green.position.set(far+10+1300,0.1,cz);
+      const lip=add(new THREE.PlaneGeometry(14,6000).rotateX(-Math.PI/2).rotateZ(0.2),std({color:0x8a6e48,roughness:1})); lip.position.set(far+4,-0.9,cz);
+    }
     // mountain ridges on the horizon
     const ridge=(rad,tall,colour,phase)=>{
       const seg=220, pos=[], idx=[];
       for(let i=0;i<=seg;i++){ const a=i/seg*Math.PI*2, h=(0.25+noise(Math.cos(a)*900+phase,Math.sin(a)*900,640)**2*2.2)*tall, c=Math.cos(a), s=Math.sin(a);
-        const hide=coast?smooth(-0.55,-0.15,c):1;
+        const hide=coast?smooth(-0.55,-0.15,c):luxor?1-0.7*smooth(0.3,0.85,c):1;      // low hills where the sun comes up
         pos.push(cx+c*rad,-8,cz+s*rad, cx+c*(rad+170),h*hide*0.55-6,cz+s*(rad+170), cx+c*(rad+360),h*hide-10,cz+s*(rad+360)); }
       for(let i=0;i<seg;i++) for(let k=0;k<2;k++){ const p=i*3+k; idx.push(p,p+3,p+1, p+1,p+3,p+4); }
       const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx); g.computeVertexNormals();
       add(g,std({color:colour,roughness:1,side:THREE.DoubleSide}));
     };
-    ridge(1550,desert?85:190,desert?0xb8946a:0x4c6050,0);
-    ridge(1950,desert?150:300,desert?0xa98d74:0x5a6878,555);
+    ridge(1550,desert?85:luxor?135:190,desert?0xb8946a:luxor?0xc08456:0x4c6050,0);
+    ridge(1950,desert?150:luxor?240:300,desert?0xa98d74:luxor?0xa8705a:0x5a6878,555);
   }
   let water=null;
   if(coast){
     water=waterTex();
     const sea=add(new THREE.PlaneGeometry(3000,6000).rotateX(-Math.PI/2),std({color:0x145470,roughness:0.1,metalness:0.75,normalMap:water,normalScale:new THREE.Vector2(0.75,0.75)}));
     sea.position.set(shore-10-1500,-0.55,cz);
+  }
+  if(luxor){
+    water=waterTex(20);
+    const nile=add(new THREE.PlaneGeometry(344,6000).rotateX(-Math.PI/2),std({color:0x23524a,roughness:0.09,metalness:0.8,normalMap:water,normalScale:new THREE.Vector2(0.5,0.5)}));
+    nile.position.set(bank+164,-0.62,cz);
   }
 
   /* ---- road ---- */
@@ -174,7 +202,7 @@ export function buildWorld(renderer, track, quality, players=1){
   }));
   tar.map.repeat.set(4,4); tar.normal.repeat.set(4,4);
   tar.map.anisotropy=tar.normal.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
-  const roadMat=std({map:tar.map,normalMap:tar.normal,normalScale:new THREE.Vector2(0.3,0.3),color:night?0x6c6c80:0xffffff,roughness:night?0.45:0.82,metalness:0});
+  const roadMat=std({map:tar.map,normalMap:tar.normal,normalScale:new THREE.Vector2(0.3,0.3),color:night?0x6c6c80:luxor?0xfff0dc:0xffffff,roughness:night?0.45:0.82,metalness:0});
   if(night){ roadMat.envMap=envRT.texture; roadMat.envMapIntensity=0.45; }
   const road=add(ribbon(track,track.half,-track.half,0,0,track.def.width),roadMat,false,true);
   const lines=add(ribbon(track,track.half,-track.half,0.006,0.006,track.def.width),std({map:paint,transparent:true,depthWrite:false,roughness:0.55,polygonOffset:true,polygonOffsetFactor:-1}),false,true);
@@ -183,8 +211,8 @@ export function buildWorld(renderer, track, quality, players=1){
     return canvasTex(128,512,(g,w,h)=>{ const q=rng(6); for(let i=0;i<240;i++){ const lane=q()<0.5?34:94, x=lane+(q()-0.5)*26, y=q()*h, len=60+q()*260; g.strokeStyle=`rgba(8,8,9,${0.04+q()*0.09})`; g.lineWidth=2+q()*7; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(q()-0.5)*6,y+len); g.stroke(); g.beginPath(); g.moveTo(x,y-h); g.lineTo(x+(q()-0.5)*6,y+len-h); g.stroke(); } }); });
   const groove=add(ribbon(track,i=>track.off[i]+2.1,i=>track.off[i]-2.1,0.004,0.004,26),std({map:rubber,transparent:true,depthWrite:false,roughness:0.45,polygonOffset:true,polygonOffsetFactor:-1}),false,true);
   // runoff shoulders
-  const verge=desert?once('soil-desert',sand):night?tar:once('asphalt',asphalt);
-  const vergeMat=desert?std({map:verge.map,normalMap:verge.normal,normalScale:new THREE.Vector2(0.35,0.35),color:0xd2c6b4,roughness:1}):std({map:tar.map,color:night?0x8a8070:coast?0xb8a890:0xffffff,roughness:0.95});
+  const verge=sandy?once('soil-desert',sand):night?tar:once('asphalt',asphalt);
+  const vergeMat=sandy?std({map:verge.map,normalMap:verge.normal,normalScale:new THREE.Vector2(0.35,0.35),color:0xd2c6b4,roughness:1}):std({map:tar.map,color:night?0x8a8070:coast?0xb8a890:0xffffff,roughness:0.95});
   const shoulders=[1,-1].map(s=>add(ribbon(track,s>0?track.limit:-track.half,s>0?track.half:-track.limit,-0.015,-0.015,6),vergeMat,false,true));
   // raised kerbs through the corners
   const kerb=once('kerb',()=>canvasTex(16,64,(g,w,h)=>{ g.fillStyle='#c9241b'; g.fillRect(0,0,w,h/2); g.fillStyle='#eeeeea'; g.fillRect(0,h/2,w,h/2); }));
@@ -195,6 +223,8 @@ export function buildWorld(renderer, track, quality, players=1){
     kerbs.push(add(ribbon(track,s>0?track.half+0.55:-track.half+0.1,s>0?track.half-0.1:-track.half-0.55,s>0?0.07:0.012,s>0?0.012:0.07,3,corner),kerbMat,false,true));
     kerbs.push(add(ribbon(track,s>0?track.half+1.05:-track.half-0.55,s>0?track.half+0.55:-track.half-1.05,s>0?0.0:0.07,s>0?0.07:0.0,3,corner),kerbMat,false,true));
   }
+
+  const guide=createLine(track); scene.add(guide.mesh);
 
   /* ---- barriers, fence, advertising ---- */
   const concrete=once('barrier-'+kind,()=>canvasTex(128,256,(g,w,h)=>{ g.fillStyle=th.trim[0]; g.fillRect(0,0,w,h); g.fillStyle=th.trim[1]; g.fillRect(w*0.62,0,w*0.38,h/2);
@@ -213,7 +243,7 @@ export function buildWorld(renderer, track, quality, players=1){
   const steel=std({color:0x3a4048,metalness:0.85,roughness:0.35});
 
   // scenery placement helpers
-  const clear=(x,z,m)=>dist(x,z)>=track.limit+m&&(!coast||x>shore+6);
+  const clear=(x,z,m)=>dist(x,z)>=track.limit+m&&(!coast||x>shore+6)&&(!luxor||x<bank-8);
   const scatter=(count,margin,spread)=>{ const out=[]; let guard=0;
     while(out.length<count&&guard++<count*30){ const i=r()*track.n|0, s=r()<0.5?1:-1, o=s*(track.limit+margin+r()*r()*spread);
       const x=track.x[i]+track.lx[i]*o+(r()-0.5)*6, z=track.z[i]+track.lz[i]*o+(r()-0.5)*6;
@@ -353,7 +383,10 @@ export function buildWorld(renderer, track, quality, players=1){
     inst(g,std({color:colour,roughness:0.95,flatShading:true}),list);
   };
 
-  if(desert){
+  let scenery=null;
+  if(luxor){
+    scenery=buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,dist,height,facing,bank,quality});
+  } else if(desert){
     palms(free(scatter(150*many|0,5,55)));
     tufts(free(scatter(1500*many|0,2,75)),44,28,1);
     rocks(free(scatter(240*many|0,4,160)).map(p=>({...p,s:p.s*(0.4+r()*1.3)})),0xa98a62);
@@ -443,8 +476,8 @@ export function buildWorld(renderer, track, quality, players=1){
     mirror.patch(roadMat,wet);
   }
 
-  return { scene, sun, sunDir, night, mirror, look:{...th.look,exposure:th.exposure,sunDir,night},
-    animate(t){ clock.value=t+10; if(water) water.offset.set(t*0.006,t*0.011); },
+  return { scene, sun, sunDir, night, mirror, guide, stands, look:{...th.look,exposure:th.exposure,sunDir,night},
+    animate(t){ clock.value=t+10; if(water) water.offset.set(t*0.006,t*0.011); scenery?.animate(t+10); },
     wind(x,z){ rain?.material.uniforms.uWind.value.set(x,0,z); },     // makes rain streak past a fast camera
     // t = race clock: five red lamps come on, one a half-second, and all go out at the start
     startLights(t){ const lit=t<0?Math.min(5,Math.floor((t+3.2)/0.55)+1):0; lamps.forEach((m,i)=>m.emissiveIntensity=i<lit?9:0); },

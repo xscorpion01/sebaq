@@ -10,7 +10,7 @@ await page.addInitScript(()=>{ const mk=i=>({index:i,id:'Fake Pad',connected:tru
 await page.goto(url); await page.waitForSelector("#loading",{state:"detached",timeout:120000}); await page.waitForTimeout(4000);
 const tap=async(p,b)=>{ await page.evaluate(([p,b])=>__btn(p,b,true),[p,b]); await page.waitForTimeout(700); await page.evaluate(([p,b])=>__btn(p,b,false),[p,b]); await page.waitForTimeout(700); };
 await page.screenshot({path:'test/menu.png'});
-for(let i=0;i<3;i++){
+for(let i=0;i<4;i++){
   await page.evaluate(i=>{ __sebaq.settings.track=i; __sebaq.settings.quality2=2; },i);
   if(i===0){ await tap(0,0); }
   await tap(0,9);

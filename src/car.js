@@ -72,6 +72,7 @@ export class Car {
 
     const assist=inp.tc!==false;
     const SUB=4, h=dt/SUB;
+    this.abs=false;
     let slipMax=0, spinMax=0, offWheels=0, sumAx=0, sumAy=0;
     const tan=[this.track.tx[this.hint], this.track.tz[this.hint]];
     const across=sh*this.track.lx[this.hint]+ch*this.track.lz[this.hint];   // wheel offset across the road
@@ -117,7 +118,7 @@ export class Car {
         const stiff=mu*fz[w]*slope(sg)/K_PK*RW/ref;
         this.omega[w]+=h*(drive-Fx*RW)/(inertia+h*RW*stiff);
         let brake=brk*(front?2600:1550);
-        if(kappa*Math.sign(wu||1)<-K_PK) brake*=0.25;                 // ABS
+        if(kappa*Math.sign(wu||1)<-K_PK){ brake*=0.25; if(brk>0.4&&sp>5) this.abs=true; }   // ABS
         if(hb&&!front) brake=3200;
         const db=brake*h/inertia;
         this.omega[w]=Math.abs(this.omega[w])<=db?0:this.omega[w]-Math.sign(this.omega[w])*db;

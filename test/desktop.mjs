@@ -11,6 +11,8 @@ await page.evaluate(()=>__sebaq.start());
 await page.waitForFunction(()=>__sebaq.race,null,{timeout:120000});
 await page.evaluate(()=>__sebaq.step(120*8));
 console.log('race',await page.evaluate(()=>({time:+__sebaq.race.time.toFixed(1),cars:__sebaq.race.cars.length})));
+await page.waitForTimeout(1500);
+console.log('sound',await page.evaluate(()=>__sebaq.audioInfo()));
 await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
 await page.screenshot({path:'test/desktop.png'});
 const closed=app.waitForEvent('close',{timeout:60000});

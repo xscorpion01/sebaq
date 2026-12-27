@@ -60,7 +60,7 @@ function beamTexture(){
 }
 
 export function createEffects(scene,{theme,cars:grid}){
-  const night=theme==='night', desert=theme==='desert';
+  const night=theme==='night', desert=theme==='desert'||theme==='luxor';
   const pos=new Float32Array(SKIDS*18); let head=0;
   const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(pos,3));
   const skid=new THREE.Mesh(sg,new THREE.MeshBasicMaterial({color:0x08080a,transparent:true,opacity:0.5,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-2}));
@@ -85,6 +85,7 @@ export function createEffects(scene,{theme,cars:grid}){
     update(cars,dt){
       acc+=dt; const emit=acc>0.033; if(emit) acc%=0.033;
       for(const c of cars){
+        if(c.rewinding){ last.delete(c.id+':0'); last.delete(c.id+':1'); gears.delete(c.id); c.spark=null; continue; }     // no marks while running backwards
         const speed=c.speed, sh=Math.sin(c.h), ch=Math.cos(c.h);
         const skidding=c.slip>0.35&&!c.surface, dust=c.surface&&speed>6, spray=night&&!c.surface&&speed>14;
         const at=(side,back,y)=>({x:c.x+sh*back+ch*side, y, z:c.z+ch*back-sh*side});

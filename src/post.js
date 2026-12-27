@@ -73,10 +73,10 @@ void main(){
   gl_FragColor=vec4(sum/30.,1.);
 }`);
 
-const FINAL=()=>pass({tColor:null,tAO:null,tBloom:null,tRays:null,tDepth:null,useAO:0,bloom:0.2,rays:0,exposure:1,speed:0,time:0,drops:0,near:0.2,far:9000,
+const FINAL=()=>pass({tColor:null,tAO:null,tBloom:null,tRays:null,tDepth:null,useAO:0,bloom:0.2,rays:0,exposure:1,speed:0,time:0,drops:0,rewind:0,near:0.2,far:9000,
   saturation:1.08,contrast:1.05,tint:new THREE.Vector3(1,1,1),shadows:new THREE.Vector3(0,0,0),sun:new THREE.Vector2(),flare:0,aspect:1},`
 uniform sampler2D tColor,tAO,tBloom,tRays,tDepth;
-uniform float useAO,bloom,rays,exposure,speed,time,saturation,contrast,flare,aspect,drops,near,far; uniform vec3 tint,shadows; uniform vec2 sun;
+uniform float useAO,bloom,rays,exposure,speed,time,saturation,contrast,flare,aspect,drops,rewind,near,far; uniform vec3 tint,shadows; uniform vec2 sun;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 // drops on the glass: bend the picture behind each bead; the wiper sweep clears them and they collect again
 vec2 glass(vec2 uv){
@@ -131,6 +131,7 @@ void main(){
   float l=dot(c,vec3(0.2126,0.7152,0.0722));
   c=mix(vec3(l),c,saturation)*tint+shadows*(1.-l)*(1.-l);
   c=clamp((c-0.5)*contrast+0.5,0.,1.);
+  if(rewind>0.5){ float grey=dot(c,vec3(0.299,0.587,0.114)); c=mix(c,vec3(grey)*vec3(0.82,0.92,1.12),0.75)*(0.9+0.1*sin(vUv.y*420.+time*40.)); }   // old tape running backwards
   vec2 v=(vUv-0.5)*vec2(aspect>1.?1.:aspect,1.);
   c*=1.-smoothstep(0.35,0.95,length(v))*(0.34+speed*4.);
   c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-0.055,step(0.0031308,c));
@@ -181,7 +182,7 @@ export function createPost(renderer){
       const u=mats.final.uniforms;
       u.tint.value.set(...look.tint); u.shadows.value.set(...look.shadows);
       for(const [k,val] of Object.entries({tColor:t.main.texture,tAO:t.aoBlur.texture,tBloom:t.mips[0].texture,tRays:t.rays.texture,tDepth:depth,
-        useAO:level>=2?1:0,bloom:look.bloom,rays:shafts?look.rays:0,exposure:look.exposure,speed:look.speed||0,time:look.time||0,drops:look.drops?1:0,near:camera.near,far:camera.far,
+        useAO:level>=2?1:0,bloom:look.bloom,rays:shafts?look.rays:0,exposure:look.exposure,speed:look.speed||0,time:look.time||0,drops:look.drops?1:0,rewind:look.rewind||0,near:camera.near,far:camera.far,
         saturation:look.saturation,contrast:look.contrast,flare:sunFront?look.flare:0,aspect:W/H})) u[k].value=val;
       quad.material=mats.final; renderer.render(quad,flatCam);
       renderer.autoClear=autoClear;
