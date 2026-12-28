@@ -11,22 +11,26 @@ body.racing{cursor:none}
 body.racing:has(#pause:not([hidden])),body.racing:has(#results:not([hidden])){cursor:auto}
 #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#ffcc33;z-index:20;background:#07090f}
 #gl{position:fixed;inset:0;width:100vw;height:100vh;display:block}
-#menu{position:fixed;top:0;bottom:0;right:0;width:min(440px,100vw);padding:2.5vh 24px;overflow-y:auto;background:linear-gradient(to left,rgba(8,10,16,.94) 70%,rgba(8,10,16,0))}
+body{--panel:min(400px,44vw)}
+#menu{position:fixed;top:0;bottom:0;right:0;width:var(--panel);padding:2vh 22px;overflow-y:auto;background:linear-gradient(to left,rgba(8,10,16,.93) 75%,rgba(8,10,16,0))}
+#garage{position:fixed;left:16px;right:calc(var(--panel) + 12px);bottom:10px;display:flex;flex-direction:column;gap:6px;text-shadow:0 1px 4px #000}
+.hint{font-size:12.5px}#pads{color:#aab4c6;margin-right:10px}
 h1{font-size:clamp(28px,4.8vh,52px);font-style:italic;color:#ffcc33;line-height:1.2}
 .row{display:flex;justify-content:space-between;align-items:center;width:100%;border:2px solid transparent;border-radius:10px;background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:clamp(13px,2vh,17px);padding:.45vh 14px;margin-top:.45vh;cursor:pointer;text-align:right}
 .row.go{background:#d81f26;font-size:clamp(17px,2.8vh,24px);font-weight:700}
 button.focus{border-color:#ffcc33!important;box-shadow:0 0 14px rgba(255,204,51,.45)}
 .row.off{opacity:.45}
 .val b{padding:0 8px;color:#ffcc33}
-h3{margin:1.5vh 0 .5vh;font-size:15px;color:#9fb0c8}
- #players{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.slot{border:2px dashed #ffffff33;border-radius:10px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;color:#aab4c6;min-height:0;line-height:1.35}
-.slot>b{color:#fff;font-size:14px}.slot.on{border:2px solid var(--c);background:rgba(255,255,255,.08);color:#fff}
+h3{margin:0 0 1vh;font-size:19px;color:#ffcc33}
+#players{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.slot{border:2px dashed #ffffff44;border-radius:10px;padding:6px 8px;font-size:12px;display:flex;flex-direction:column;color:#c3cbda;line-height:1.35;background:rgba(8,10,16,.72)}
+.slot>b{color:#fff;font-size:14px}.slot.on{border:2px solid var(--c);color:#fff;background:rgba(8,10,16,.82)}
 i{display:inline-block;width:14px;height:14px;border-radius:50%;margin-left:8px;vertical-align:-2px;border:1px solid #fff8}
 #room b{font-size:34px;letter-spacing:6px;color:#ffcc33}
-.help{font-size:12px;color:#aab4c6;line-height:1.8;margin-top:1.2vh}
+.help{font-size:14px;color:#c3cbda;line-height:2;margin-bottom:12px}
 #fps{position:fixed;bottom:4px;left:50%;transform:translateX(-50%);font-size:12px;color:#ddd;background:#0008;padding:1px 8px;border-radius:6px;direction:ltr;z-index:4}
-#gpu{color:#ffb020;font-size:13px}#msg{color:#ff9a7a;margin-top:6px;font-size:14px}#record{color:#ffcc33;font-size:13px;margin-top:6px}
+#gpu{color:#ffb020;font-size:13px;margin-top:6px}#msg{color:#ff9a7a;margin-top:6px;font-size:14px}#record{color:#ffcc33;font-size:14px;font-weight:700}
+body:not(.racing) #fps{bottom:auto;top:6px}
 .box{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:5}
 .card{background:#12151e;border:1px solid #2c3344;border-radius:16px;padding:26px;min-width:320px;max-width:92vw;max-height:92vh;overflow:auto;text-align:center}
 .card .row{justify-content:center}
@@ -34,16 +38,21 @@ input{font:inherit;font-size:30px;letter-spacing:8px;text-transform:uppercase;te
 table{border-collapse:collapse;margin:14px auto;font-size:17px}td,th{padding:6px 14px;text-align:right}tr.me{background:rgba(255,204,51,.18)}
 .view{position:fixed;pointer-events:none;text-shadow:0 2px 6px #000,0 0 2px #000;overflow:hidden}
 .tl{position:absolute;top:14px;left:18px;direction:ltr}.pos{font-size:58px;font-weight:800;font-style:italic;line-height:1}.pos small{font-size:24px}.lap{font-size:20px;direction:rtl}
-.tr{position:absolute;top:14px;right:18px;text-align:right;font-size:28px;font-weight:700}.tr small{display:block;font-size:14px;font-weight:400}
-.speed{position:absolute;bottom:16px;right:22px;direction:ltr;text-align:right}
-.kmh{font-size:64px;font-weight:800;font-style:italic;font-variant-numeric:tabular-nums}.gear{font-size:34px;color:#ffcc33;margin-right:16px;font-weight:800}
-.rpm{width:230px;height:9px;background:rgba(0,0,0,.55);border-radius:5px;margin-left:auto}.rpm i{display:block;height:100%;width:0;margin:0;border:0;border-radius:5px;background:#3ddc84;vertical-align:top}.rpm i.red{background:#ff3b30}
+.tr{position:absolute;top:14px;right:18px;text-align:right;font-variant-numeric:tabular-nums}.times b{display:block;font-size:28px}.times small{display:block;font-size:14px}
+.delta span{display:inline-block;direction:ltr;margin-top:3px;padding:0 9px;border-radius:6px;font-size:20px;font-weight:800;text-shadow:none}.delta .up{background:#c62828}.delta .down{background:#12894a}
+.gaps{margin-top:5px;direction:ltr;font-size:17px;font-weight:700}.gaps i{width:11px;height:11px;margin:0 6px;vertical-align:-1px}
+.dial{position:absolute;bottom:8px;right:12px;width:220px;height:220px;text-shadow:none}
 .note{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:48px;font-weight:800;color:#ffcc33}
-.view.small .pos{font-size:36px}.view.small .kmh{font-size:40px}.view.small .gear{font-size:24px}.view.small .tr{font-size:19px}.view.small .note{font-size:30px}.view.small .rpm{width:150px}.view+.view{border-top:2px solid #000}
+.view.small .pos{font-size:36px}.view.small .times b{font-size:19px}.view.small .times small{font-size:12px}.view.small .delta span{font-size:15px}.view.small .gaps{font-size:13px}.view.small .note{font-size:30px}.view.small .dial{width:min(140px,19vh);height:min(140px,19vh);bottom:6px;right:8px}.view+.view{border-top:2px solid #000}
 #map{position:fixed;width:200px;height:200px;pointer-events:none}
-#map.n1{left:16px;bottom:16px}#map.n2{left:16px;top:calc(50% - 85px);width:170px;height:170px}#map.n2.side{left:calc(50% - 75px);top:auto;bottom:110px;width:150px;height:150px}#map.n3{right:12px;bottom:12px;width:150px;height:150px}#map.n4{left:calc(50% - 70px);top:calc(50% - 70px);width:140px;height:140px;opacity:.9}
-.view.lc .tr{right:auto;left:18px;top:74px;text-align:left}.view.lc .speed{right:auto;left:18px}.view.lc .rpm{margin-left:0}
-.view.rc .tl{left:auto;right:18px;text-align:right}.view.rc .tr{top:74px}
+#map.n1{left:16px;bottom:16px}#map.n2{left:16px;top:calc(50% - 85px);width:170px;height:170px}#map.n2.side{left:calc(50% - 75px);top:auto;bottom:160px;width:150px;height:150px}#map.n3{right:12px;bottom:12px;width:150px;height:150px}#map.n4{left:calc(50% - 70px);top:calc(50% - 70px);width:140px;height:140px;opacity:.9}
+.view.lc .tr{right:auto;left:18px;top:120px;text-align:left}.view.lc .dial{right:auto;left:8px}
+.view.rc .tl{left:auto;right:18px;text-align:right}.view.rc .tr{top:120px}
+body.watching #hud,body.watching #map{display:none}
+#replay{position:fixed;inset:0;pointer-events:none;z-index:3}
+#replay .bar{position:absolute;left:0;right:0;top:0;width:auto;height:7vh;margin:0;border:0;border-radius:0;background:#000}#replay .bar.low{top:auto;bottom:0}
+#rbadge{position:absolute;top:9vh;right:24px;padding:3px 14px;border-radius:8px;background:rgba(0,0,0,.6);font-weight:800;font-size:18px;color:#ff5a4d}#rbadge span{color:#fff;margin-right:10px}
+#rhint{position:absolute;bottom:2vh;left:0;right:0;text-align:center;font-size:14px;color:#aab4c6}
 #sound{position:fixed;left:12px;top:12px;background:#000b;padding:6px 12px;border-radius:8px;font-size:13px;z-index:9}
 body.racing #sound{left:50%;transform:translateX(-50%)}
 </style>
@@ -55,24 +64,30 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
   <h1>سباق 🏎️</h1>
   <div id="rows"></div>
   <div id="gpu"></div><div id="msg"></div><div id="room"></div>
-  <h3>اللاعيبة (split screen)</h3><div id="players"></div><div id="pads" class="help"></div><div id="record"></div>
-  <div class="help">
+  <div id="garage">
+    <div id="record"></div>
+    <div id="players"></div>
+    <div class="hint">A انضم / اختار · LB/RB لون العربية · X فتيس · Y تماسك · B اخرج · Start ابدأ <span id="pads"></span></div>
+  </div>
+</div>
+<div id="help" class="box" hidden><div class="card"><h3>التحكم</h3><div class="help">
     <b>دراع:</b> A دخول/اختيار · B خروج · Start ابدأ<br>
     في القايمة: LB/RB لون · X فتيس · Y تماسك<br>
     RT بنزين · LT فرامل/رجوع · عصاية شمال توجيه · A هاندبريك<br>
     Y كاميرا · X رجّعني للطريق · B بص ورا · Start وقف مؤقت<br>
     <b>View ⧉ (جنب Start)</b> دوس وامسك: رجوع الزمن ⏪<br>
+    <b>بعد السباق:</b> Y تتفرج على الإعادة 🎬<br>
     <b>كيبورد 1:</b> WASD · Space هاندبريك · C كاميرا · R رجوع · Z الزمن · Esc وقف<br>
     <b>كيبورد 2:</b> الأسهم · Ctrl يمين هاندبريك · Shift يمين دخول · M الزمن<br>
     <small>العربية: Khronos CarConcept (CC BY 4.0) · السما: Poly Haven (CC0)</small>
-  </div>
-</div>
+  </div><button id="helpok" class="row">تمام (A)</button></div></div>
 <div id="codebox" class="box" hidden><div class="card"><div>اكتب كود الغرفة</div><input id="code" maxlength="5" autocomplete="off"><button id="join" class="row">ادخل</button><button id="cancel" class="row">إلغاء</button></div></div>
 <div id="hud"></div>
 <div id="fps" hidden></div>
 <canvas id="map" width="300" height="300" hidden></canvas>
 <div id="pause" class="box" hidden><div class="card"><h3>وقف مؤقت</h3><button id="resume" class="row">كمّل</button><button id="restart" class="row">ابدأ من الأول</button><button id="quit" class="row">اخرج للقايمة</button></div></div>
-<div id="results" class="box" hidden><div class="card"><h1 id="title">النتيجة</h1><table id="table"></table><button id="again" class="row">سباق تاني (Start)</button><button id="tomenu" class="row">القايمة (A)</button><p id="wait">مستني صاحب الغرفة…</p><button id="leave" class="row">خروج</button></div></div>
+<div id="results" class="box" hidden><div class="card"><h1 id="title">النتيجة</h1><table id="table"></table><button id="watch" class="row">🎬 شوف الإعادة (Y)</button><button id="again" class="row">سباق تاني (Start)</button><button id="tomenu" class="row">القايمة (A)</button><p id="wait">مستني صاحب الغرفة…</p><button id="leave" class="row">خروج</button></div></div>
+<div id="replay" hidden><i class="bar"></i><i class="bar low"></i><div id="rbadge">● الإعادة <span id="rname"></span></div><div id="rhint">A كاميرا · X عربية تانية · RT أسرع · LT بالبطيء · B رجوع</div></div>
 <div id="sound" hidden>🔇 دوس أي زرار في الكيبورد أو كليك عشان الصوت يشتغل</div>
 <script>/*BUNDLE*/</script>
 </body>

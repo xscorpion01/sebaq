@@ -444,8 +444,9 @@ export function buildWorld(renderer, track, quality, players=1){
       pools.push({x:track.x[i]+track.lx[i]*s*track.half*0.4,z:track.z[i]+track.lz[i]*s*track.half*0.4,y:0.03}); }
     inst(mergeGeometries([new THREE.CylinderGeometry(0.1,0.17,8.4,8).translate(0,4.2,0),new THREE.BoxGeometry(0.1,0.1,2).translate(0,8.3,0.95)]),steel,poles,false);
     inst(new THREE.BoxGeometry(0.42,0.18,0.75),std({color:0x222222,emissive:0xffc77a,emissiveIntensity:7}),heads,false);
-    const glow=once('glow',()=>canvasTex(128,128,g=>{ const gr=g.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,205,150,.2)'); gr.addColorStop(1,'rgba(255,180,90,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128); },false));
-    inst(new THREE.PlaneGeometry(19,19).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:glow,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pools,false);
+    const glow=once('glow',()=>canvasTex(128,128,g=>{ const gr=g.createRadialGradient(64,64,0,64,64,64); gr.addColorStop(0,'rgba(255,205,150,.12)'); gr.addColorStop(1,'rgba(255,180,90,0)'); g.fillStyle=gr; g.fillRect(0,0,128,128); },false));
+    // small separate pools: big ones washed the whole wet road brown
+    inst(new THREE.PlaneGeometry(12,12).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({map:glow,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),pools,false);
   }
 
   /* ---- rain: streaks that wrap around whichever camera is drawing ---- */

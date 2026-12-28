@@ -58,7 +58,7 @@ export async function loadCarAssets(){
   const std=o=>new THREE.MeshStandardMaterial({aoMap:ao,...o});
   const n=(map,s)=>({normalMap:map,normalScale:new THREE.Vector2(s,s)});
   shared={ ao, flakes, weave,
-    Glass:new THREE.MeshStandardMaterial({color:0x0b141c,metalness:0.9,roughness:0.03,transparent:true,opacity:0.45,depthWrite:false,envMapIntensity:1.8}),
+    Glass:new THREE.MeshStandardMaterial({color:0x0b141c,metalness:0.9,roughness:0.03,transparent:true,opacity:0.72,depthWrite:false,envMapIntensity:1.8}),
     'Paint 2':new THREE.MeshPhysicalMaterial({color:0x0a0a0c,metalness:0.6,roughness:0.32,clearcoat:1,clearcoatRoughness:0.05,aoMap:ao}),
     Plastic:std({color:0x0b0b0d,roughness:0.62,metalness:0.1}),
     Mechanical:std({color:0x101012,roughness:0.6,metalness:0.8}),
@@ -111,12 +111,25 @@ export function buildCar(color,quality,{interior=true,near=quality>2?45:24}={}){
   };
   const dash=interior?dashboard():null;
   own.Dashboard=new THREE.MeshStandardMaterial({color:0x000000,roughness:0.3,emissive:0xff8a2a,emissiveMap:dash?.tex||null,emissiveIntensity:dash?2.2:0});
+  // the driver's own cabin lights itself from its baked shading, or it is a black hole in cockpit view
+  const cabin=[];
+  if(interior===true){
+    const lit=(name,m,colour,glow)=>{ m.color.set(colour); m.emissive.set(glow); m.emissiveMap=shared.ao; m.emissiveIntensity=0.1; own[name]=m; cabin.push(m); };
+    // dark leather with only a trace of the paint colour: colours mix in linear light, where a few percent of
+    // red is already several times brighter than the leather and turns whole panels into red patches
+    const leather=new THREE.Color(0x222228).lerp(c,0.008);
+    lit('Interior 3',own['Interior 3'],leather,leather.clone().multiplyScalar(1.2));
+    lit('Interior 1',shared['Interior 1'].clone(),0x2c2e36,0x3c4050);
+    lit('Interior 2',shared['Interior 2'].clone(),0x30323c,0x50545f);
+    lit('Panel Sides',shared['Panel Sides'].clone(),0x25272f,0x30343f);
+    lit('Floormat',shared.Floormat.clone(),0x161618,0x18181c);
+  }
   const material=name=>own[name]||shared[name]||shared.Plastic;
   const wheels=[], glass=[]; let steering=null;
 
   function level(set,detail){
     const root=new THREE.Group(), steerG=new THREE.Group(), lw=[];
-    const fill=(part,parent,cast)=>{ for(const {mat,geo} of set[part]?.meshes||[]){ const m=new THREE.Mesh(geo,material(mat)); m.castShadow=cast&&quality>0&&SHELL.has(mat); m.receiveShadow=detail; parent.add(m); if(mat==='Glass') glass.push(m); } };
+    const fill=(part,parent,cast)=>{ for(const {mat,geo} of set[part]?.meshes||[]){ const m=new THREE.Mesh(geo,material(mat)); m.name=mat; m.castShadow=cast&&quality>0&&SHELL.has(mat); m.receiveShadow=detail; parent.add(m); if(mat==='Glass') glass.push(m); } };
     fill('body',root,true);
     if(set.steering){ steerG.position.set(...set.steering.pivot); root.add(steerG); fill('steering',steerG,false); }
     for(const id of WHEELS){
@@ -130,14 +143,19 @@ export function buildCar(color,quality,{interior=true,near=quality>2?45:24}={}){
   if(quality>0&&interior!=='lite') { lod.addLevel(level(templates.hero,true),0); lod.addLevel(level(templates.lite,false),near); }
   else lod.addLevel(level(templates.lite,false),0);
   body.add(lod);
+  const swap=lod.levels[1], home=swap?.distance;
 
   if(plate){ const p=new THREE.Mesh(new THREE.PlaneGeometry(plate.width,plate.height).rotateY(Math.PI),shared.plateMat); p.position.set(plate.center[0],plate.center[1],plate.center[2]-0.012); body.add(p); }
   const sh=new THREE.Mesh(shared.shadowGeo,shared.shadow); sh.position.set(0,0.025,-0.05); sh.renderOrder=1; g.add(sh);
 
   const q=new THREE.Quaternion(); let spinAngle=[0,0,0,0];
-  return { group:g, glass,
+  return { group:g,
     // driver's eye for the cockpit camera (car space)
-    eye:new THREE.Vector3(0,0.985,0.06),
+    eye:new THREE.Vector3(0,1.05,0),
+    // distance at which the light model takes over (no argument: back to normal)
+    detail(far){ if(swap) swap.distance=far??home; },
+    // while the camera of this view sits in the seat: no glass in the way, cabin lit
+    inside(on){ for(const m of glass) m.visible=!on; for(const m of cabin) m.emissiveIntensity=on?1.5:0.1; },
     update(car,dt){
       g.position.set(car.x,0,car.z); g.rotation.y=car.h;
       const fwd=car.forward;

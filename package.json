@@ -4,7 +4,7 @@
   "description": "سباق — local and online multiplayer car racing",
   "main": "desktop/main.js",
   "scripts": {
-    "test": "node test/sim.mjs",
+    "test": "node test/sim.mjs && node test/timing.mjs && node test/replay.mjs",
     "build": "node build.mjs",
     "exe": "node build.mjs && node tools/make-exe.mjs"
   },
