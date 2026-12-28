@@ -13,14 +13,17 @@ import { createView } from './hud.js';
 import { startTiming, mark, passedAt, endLap, lapDelta } from './timing.js';
 import { RRATE, createRecorder, createDirector } from './replay.js';
 import { hostRoom, joinRoom } from './net.js';
+import { L, setLang } from './lang.js';
 
 const $=id=>document.getElementById(id);
-const COLORS=[['#d81f26','أحمر'],['#1454d8','أزرق'],['#f2b705','أصفر'],['#0f9d58','أخضر'],['#e8e8ec','أبيض'],['#17181d','أسود'],['#ff6a00','برتقالي'],['#8e2fd6','بنفسجي']];
+const COLORS=[['#d81f26','أحمر','Red'],['#1454d8','أزرق','Blue'],['#f2b705','أصفر','Yellow'],['#0f9d58','أخضر','Green'],['#e8e8ec','أبيض','White'],['#17181d','أسود','Black'],['#ff6a00','برتقالي','Orange'],['#8e2fd6','بنفسجي','Purple']];
+const colourName=i=>L(COLORS[i][1],COLORS[i][2]);
 const DT=1/120;
 
 const store={ get(){ try{ return JSON.parse(localStorage.getItem('sebaq')||'{}'); }catch{ return {}; } }, set(v){ try{ localStorage.setItem('sebaq',JSON.stringify(v)); }catch{} } };
 const saved=store.get();
-const settings={ track:0, laps:3, ai:5, diff:1, quality2:2, fps:1, mode:0, split:0, catchup:1, line:2, ...saved.settings };
+const settings={ track:0, laps:3, ai:5, diff:1, quality2:2, fps:1, mode:0, split:0, catchup:1, line:2, lang:'ar', ...saved.settings };
+setLang(settings.lang);
 const POINTS=[10,8,6,5,4,3,2,1];
 let champ=null;           // {round, total, points:{key:n}, first}
 const newPlayer=(dev,color)=>({manual:0,tc:1,...prefs?.[dev],dev,color});
@@ -36,13 +39,13 @@ const post=createPost(renderer);
 
 let locals=[];           // {dev,color}
 let net=null, members=new Map(), lobbyPlayers=[];
-let race=null, focus=0, message='';
+let race=null, focus=0, message=null;          // message: [Arabic, English]
 let backdrop=null;       // world shown behind the menu
 
 /* ---------------- menu ---------------- */
 const freeColor=()=>{ const used=new Set([...locals.map(l=>l.color),...lobbyPlayers.filter(p=>p.owner!==net?.id).map(p=>p.color)]); let c=0; while(used.has(c)&&c<7)c++; return c; };
 const isClient=()=>net&&!net.host;
-const devName=d=>d==='kb1'?'كيبورد (WASD)':d==='kb2'?'كيبورد (أسهم)':'دراع '+(+d[3]+1);
+const devName=d=>d==='kb1'?L('كيبورد (WASD)','Keyboard (WASD)'):d==='kb2'?L('كيبورد (أسهم)','Keyboard (arrows)'):L('دراع ','Gamepad ')+(+d[3]+1);
 
 const desktop=navigator.userAgent.includes('Electron');
 function rows(){
@@ -51,24 +54,26 @@ function rows(){
     change:d=>{ const n=values.length; settings[key]=(settings[key]+d+n)%n; save(); if(key==='track'||key==='quality2') showBackdrop(); syncLobby(); } });
   const num=(label,key,min,max)=>({ label, value:settings[key], disabled:c, change:d=>{ const n=max-min+1; settings[key]=min+((settings[key]-min+d)%n+n)%n; save(); syncLobby(); } });
   const list=[
-    { label:c?'مستني صاحب الغرفة يبدأ…':'🏁 ابدأ السباق', cls:'go', disabled:c, act:startPressed },
-    set('الحلبة','track',TRACKS.map(t=>t.name),{host:true}),
-    num('عدد اللفات','laps',1,10),
-    num('عربيات الكمبيوتر','ai',0,7),
-    set('المستوى','diff',DIFFICULTY.map(d=>d.name),{host:true}),
-    set('النظام','mode',['سباق واحد',`بطولة (${TRACKS.length} حلبات)`],{host:true}),
-    set('خط السباق','line',['مقفول','وقت الفرملة بس','كامل']),
-    set('تقسيم الشاشة (لاعبين)','split',['فوق وتحت','جنب بعض']),
-    set('مساعدة المتأخر','catchup',['مقفولة','شغالة'],{host:true}),
-    set('الجرافيكس','quality2',['خفيف','متوسط','عالي','خرافي']),
-    set('عداد الـ FPS','fps',['مخفي','ظاهر']),
+    { label:c?L('مستني صاحب الغرفة يبدأ…','Waiting for the host…'):L('🏁 ابدأ السباق','🏁 Start race'), cls:'go', disabled:c, act:startPressed },
+    set(L('الحلبة','Track'),'track',TRACKS.map(t=>L(t.name,t.en)),{host:true}),
+    num(L('عدد اللفات','Laps'),'laps',1,10),
+    num(L('عربيات الكمبيوتر','Computer cars'),'ai',0,7),
+    set(L('المستوى','Difficulty'),'diff',DIFFICULTY.map(d=>L(d.name,d.en)),{host:true}),
+    set(L('النظام','Mode'),'mode',[L('سباق واحد','Single race'),L(`بطولة (${TRACKS.length} حلبات)`,`Championship (${TRACKS.length} tracks)`)],{host:true}),
+    set(L('خط السباق','Racing line'),'line',[L('مقفول','Off'),L('وقت الفرملة بس','Braking only'),L('كامل','Full')]),
+    set(L('تقسيم الشاشة (لاعبين)','Split screen (2 players)'),'split',[L('فوق وتحت','Top / bottom'),L('جنب بعض','Side by side')]),
+    set(L('مساعدة المتأخر','Catch-up help'),'catchup',[L('مقفولة','Off'),L('شغالة','On')],{host:true}),
+    set(L('الجرافيكس','Graphics'),'quality2',[L('خفيف','Low'),L('متوسط','Medium'),L('عالي','High'),L('خرافي','Ultra')]),
+    set(L('عداد الـ FPS','FPS counter'),'fps',[L('مخفي','Hidden'),L('ظاهر','Shown')]),
   ];
-  if(!net) list.push({label:'🌐 اعمل غرفة أونلاين',act:createRoom},{label:'🔑 ادخل غرفة بالكود',act:askCode});
-  else list.push({label:'خروج من الغرفة',act:()=>leaveRoom('')});
-  list.push({label:'❓ التحكم',act:()=>{ $('help').hidden=false; }});
+  if(!net) list.push({label:L('🌐 اعمل غرفة أونلاين','🌐 Host an online room'),act:createRoom},{label:L('🔑 ادخل غرفة بالكود','🔑 Join with a code'),act:askCode});
+  else list.push({label:L('خروج من الغرفة','Leave the room'),act:()=>leaveRoom(null)});
+  // each language offers the other one, in its own letters
+  list.push({label:L('🔤 English','🔤 العربية'),act:switchLanguage});
+  list.push({label:L('❓ التحكم','❓ Controls'),act:()=>{ $('help').hidden=false; }});
   // the desktop app is already full screen (F11 toggles) and needs a way out from a gamepad
-  if(desktop) list.push({label:'🚪 اقفل اللعبة',act:()=>window.close()});
-  else list.push({label:'⛶ ملء الشاشة (F)',act:fullscreen});
+  if(desktop) list.push({label:L('🚪 اقفل اللعبة','🚪 Quit game'),act:()=>window.close()});
+  else list.push({label:L('⛶ ملء الشاشة (F)','⛶ Full screen (F)'),act:fullscreen});
   return list;
 }
 function renderMenu(){
@@ -82,18 +87,20 @@ function renderMenu(){
   }));
   $('rows').children[focus]?.scrollIntoView({block:'nearest'});
   if(isClient()){ const own=lobbyPlayers.filter(p=>p.owner===net.id); own.forEach((p,i)=>{ if(locals[i]) locals[i].color=p.color; }); }
-  const card=(i,l)=>`<div class="slot on" style="--c:${COLORS[l.color][0]}"><b>لاعب ${i+1}</b><span>${devName(l.dev)}</span><span>${COLORS[l.color][1]}</span><small>${l.manual?'مانيوال':'أوتوماتيك'} · تماسك ${l.tc?'شغال':'مقفول'}</small></div>`;
-  const slots=[0,1,2,3].map(i=>locals[i]?card(i,locals[i]):`<div class="slot"><b>لاعب ${i+1}</b><span>دوس <b>A</b> على دراع تاني</span><small>أو Enter / Shift يمين</small></div>`);
-  const others=lobbyPlayers.filter(p=>p.owner!==net?.id).map(p=>`<div class="slot on" style="--c:${COLORS[p.color][0]}"><b>أونلاين</b><span>${COLORS[p.color][1]}</span></div>`);
+  const card=(i,l)=>`<div class="slot on" style="--c:${COLORS[l.color][0]}"><b>${L('لاعب','Player')} ${i+1}</b><span>${devName(l.dev)}</span><span>${colourName(l.color)}</span><small>${l.manual?L('مانيوال','Manual'):L('أوتوماتيك','Automatic')} · ${l.tc?L('تماسك شغال','traction on'):L('تماسك مقفول','traction off')}</small></div>`;
+  const slots=[0,1,2,3].map(i=>locals[i]?card(i,locals[i]):`<div class="slot"><b>${L('لاعب','Player')} ${i+1}</b><span>${L('دوس <b>A</b> على دراع تاني','Press <b>A</b> on another pad')}</span><small>${L('أو Enter / Shift يمين','or Enter / Right Shift')}</small></div>`);
+  const others=lobbyPlayers.filter(p=>p.owner!==net?.id).map(p=>`<div class="slot on" style="--c:${COLORS[p.color][0]}"><b>${L('أونلاين','Online')}</b><span>${colourName(p.color)}</span></div>`);
   $('players').innerHTML=slots.join('')+others.join('');
   const pads=[...(navigator.getGamepads?.()||[])].filter(p=>p?.connected);
-  $('pads').textContent=`· دراعات متوصلة: ${pads.length}`+(pads.some(p=>p.mapping!=='standard')?' — ⚠ فيه دراع أزراره ممكن تطلع ملخبطة، حوّله لوضع XInput':'');
-  $('room').innerHTML=net?`كود الغرفة: <b dir="ltr">${net.code}</b><br><small>${net.host?'ابعت الكود لصحابك':'انت متوصل'}</small>`:'';
+  $('pads').textContent=L(`· دراعات متوصلة: ${pads.length}`,`· Gamepads: ${pads.length}`)+(pads.some(p=>p.mapping!=='standard')?L(' — ⚠ فيه دراع أزراره ممكن تطلع ملخبطة، حوّله لوضع XInput',' — ⚠ one pad may have mixed-up buttons: switch it to XInput mode'):'');
+  $('room').innerHTML=net?`${L('كود الغرفة','Room code')}: <b dir="ltr">${net.code}</b><br><small>${net.host?L('ابعت الكود لصحابك','Send the code to your friends'):L('انت متوصل','Connected')}</small>`:'';
   const tr=TRACKS[settings.track], best=records[tr.id];
-  $('record').textContent=best?`أحسن لفة في ${tr.name}: ${fmt(best)}`:'';
-  $('msg').textContent=message;
+  $('record').textContent=best?`${L('أحسن لفة في','Best lap on')} ${L(tr.name,tr.en)}: ${fmt(best)}`:'';
+  $('msg').textContent=message?L(...message):'';
   syncShowroom();
 }
+// the signs around the track are painted in the chosen language, so the showroom is built again
+function switchLanguage(){ settings.lang=settings.lang==='en'?'ar':'en'; save(); setLang(settings.lang); showBackdrop(); }
 function fullscreen(){ if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(()=>{}); }
 addEventListener('keydown',e=>{ initAudio(); if(e.code==='KeyF'&&e.target.tagName!=='INPUT') fullscreen(); });
 addEventListener('pointerdown',initAudio);
@@ -144,7 +151,7 @@ function syncLobby(){
 function ensurePlayer(){ const dev=Object.keys(pollInput()).find(d=>d.startsWith('pad'))||'kb1'; if(!locals.length) locals.push(newPlayer(dev,0)); }
 async function createRoom(){
   ensurePlayer();
-  message='بعمل الغرفة…'; renderMenu();
+  message=['بعمل الغرفة…','Creating the room…']; renderMenu();
   try{
     net=await hostRoom({
       onData(d,from){
@@ -153,14 +160,14 @@ async function createRoom(){
       },
       onLeave(from){ members.delete(from); if(race){ dropOwner(from); net.send({t:'drop',owner:from}); } syncLobby(); renderMenu(); },
     });
-    message=''; syncLobby();
-  }catch(e){ message='مقدرتش أعمل الغرفة — اتأكد من النت'; }
+    message=null; syncLobby();
+  }catch(e){ message=['مقدرتش أعمل الغرفة — اتأكد من النت',"Couldn't create the room. Check your internet connection."]; }
   renderMenu();
 }
 function askCode(){ $('codebox').hidden=false; $('code').value=''; $('code').focus(); }
 async function doJoin(){
   const code=$('code').value.trim(); $('codebox').hidden=true; $('code').blur(); if(!code) return;
-  ensurePlayer(); message='بدخل الغرفة…'; renderMenu();
+  ensurePlayer(); message=['بدخل الغرفة…','Joining the room…']; renderMenu();
   try{
     net=await joinRoom(code,{
       onData(d){
@@ -170,10 +177,10 @@ async function doJoin(){
         else if(d.t==='drop'&&race) dropOwner(d.owner);
         else if(d.t==='menu'&&race) endRace();
       },
-      onClose(){ leaveRoom('الغرفة اتقفلت'); },
+      onClose(){ leaveRoom(['الغرفة اتقفلت','The room was closed']); },
     });
-    message=''; syncLobby();
-  }catch(e){ message='الغرفة مش موجودة أو الاتصال فشل'; }
+    message=null; syncLobby();
+  }catch(e){ message=['الغرفة مش موجودة أو الاتصال فشل','Room not found, or the connection failed']; }
   renderMenu();
 }
 $('helpok').onclick=()=>{ $('help').hidden=true; };
@@ -214,7 +221,7 @@ function startRace(config){
   const cars=config.grid.map((g,idx)=>{
     const car=new Car(track,track.gridSlot(idx)); car.id=idx; car.key=g.key; car.draft=0; car.owner=g.owner; car.isAI=!!g.ai; car.color=g.color;
     car.mine=g.owner===me; startTiming(car);
-    car.name=g.ai?'كمبيوتر '+COLORS[g.color][1]:(car.mine?'لاعب '+(g.li+1):'أونلاين '+COLORS[g.color][1]);
+    car.name=g.ai?L('كمبيوتر '+colourName(g.color),colourName(g.color)+' (CPU)'):(car.mine?L('لاعب ','Player ')+(g.li+1):L('أونلاين '+colourName(g.color),colourName(g.color)+' (online)'));
     if(g.ai&&car.mine){ car.driver=new Driver(track,config.diff,idx); car.power=car.driver.power; }
     car.model=buildCar(COLORS[g.color][0],settings.quality2,{interior:!g.ai&&car.mine,near}); world.scene.add(car.model.group);
     if(!g.ai&&car.mine) car.local=locals[g.li];
@@ -312,10 +319,10 @@ function step(dt,inputs){
       const best=!c.bestLap||c.lastLap<c.bestLap; endLap(c,best); if(best) c.bestLap=c.lastLap;
       if(c.local){ const id=R.track.def.id;
         // a lap that used rewind does not go into the record book
-        if(!c.rewound&&(!records[id]||c.lastLap<records[id])){ records[id]=c.lastLap; save(); note(c,'رقم قياسي! '+fmt(c.lastLap),3); }
-        else note(c,lap===R.laps-1?'آخر لفة!':fmt(c.lastLap)); beep(880); }
+        if(!c.rewound&&(!records[id]||c.lastLap<records[id])){ records[id]=c.lastLap; save(); note(c,L('رقم قياسي! ','New record! ')+fmt(c.lastLap),3); }
+        else note(c,lap===R.laps-1?L('آخر لفة!','Final lap!'):fmt(c.lastLap)); beep(880); }
       c.rewound=false;
-      if(lap>=R.laps){ c.finished=R.time; if(c.local){ c.auto=new Driver(R.track,0,c.id); note(c,'خلصت السباق!',5); } }
+      if(lap>=R.laps){ c.finished=R.time; if(c.local){ c.auto=new Driver(R.track,0,c.id); note(c,L('خلصت السباق!','Finished!'),5); } }
     }
   }
   for(const c of R.cars) if(!c.rewinding) mark(c,R.time,R.track.length);
@@ -355,9 +362,9 @@ function showResults(){
   $('results').hidden=false;
   const last=ch&&ch.round>=ch.total-1;
   const rows=ch?(last?[...R.final].sort((a,b)=>ch.points[b.key]-ch.points[a.key]):R.final):order();
-  $('title').textContent=ch?(last?`🏆 بطل البطولة: ${rows[0].name}`:`الجولة ${ch.round+1} من ${ch.total}`):'النتيجة';
-  $('again').textContent=ch&&!last?'السباق الجاي (Start)':'سباق تاني (Start)';
-  $('table').innerHTML=`<tr><th>#</th><th>السواق</th><th>الوقت</th><th>أحسن لفة</th>${ch?'<th>النقط</th>':''}</tr>`+rows.map((c,i)=>`<tr class="${c.local?'me':''}"><td>${i+1}</td><td><i style="background:${COLORS[c.color][0]}"></i>${c.name}</td><td dir="ltr">${c.finished?fmt(c.finished):'—'}</td><td dir="ltr">${c.bestLap?fmt(c.bestLap):''}</td>${ch?`<td dir="ltr">${ch.points[c.key]} (+${R.gain.get(c)})</td>`:''}</tr>`).join('');
+  $('title').textContent=ch?(last?`${L('🏆 بطل البطولة','🏆 Champion')}: ${rows[0].name}`:L(`الجولة ${ch.round+1} من ${ch.total}`,`Round ${ch.round+1} of ${ch.total}`)):L('النتيجة','Results');
+  $('again').textContent=ch&&!last?L('السباق الجاي (Start)','Next race (Start)'):L('سباق تاني (Start)','Race again (Start)');
+  $('table').innerHTML=`<tr><th>#</th><th>${L('السواق','Driver')}</th><th>${L('الوقت','Time')}</th><th>${L('أحسن لفة','Best lap')}</th>${ch?`<th>${L('النقط','Points')}</th>`:''}</tr>`+rows.map((c,i)=>`<tr class="${c.local?'me':''}"><td>${i+1}</td><td><i style="background:${COLORS[c.color][0]}"></i>${c.name}</td><td dir="ltr">${c.finished?fmt(c.finished):'—'}</td><td dir="ltr">${c.bestLap?fmt(c.bestLap):''}</td>${ch?`<td dir="ltr">${ch.points[c.key]} (+${R.gain.get(c)})</td>`:''}</tr>`).join('');
   $('again').hidden=$('tomenu').hidden=isClient();
   $('watch').hidden=R.rec.frames.length<RRATE*2;
   $('wait').hidden=!isClient(); $('leave').hidden=!net;
@@ -410,7 +417,7 @@ function replayFrame(inputs,dt){
 
 function again(){ const ch=race?.config.champ; const next=ch&&ch.round<ch.total-1; if(next){ champ=ch; champ.round++; } startPressed(undefined,next); }
 $('again').onclick=again;
-$('tomenu').onclick=quitRace; $('watch').onclick=startReplay; $('leave').onclick=()=>{ if(net) leaveRoom(''); else endRace(); };
+$('tomenu').onclick=quitRace; $('watch').onclick=startReplay; $('leave').onclick=()=>{ if(net) leaveRoom(null); else endRace(); };
 
 function setPause(p){ race.paused=p; race.pauseFocus=0; $('pause').hidden=!p; $('restart').hidden=!!isClient(); paintPause(); }
 const pauseButtons=()=>[$('resume'),$('restart'),$('quit')].filter(b=>!b.hidden);
@@ -455,8 +462,8 @@ function hud(v,rect,standing){
   Object.assign(v.el.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
   v.el.classList.toggle('small',h<520||w<760);
   ui.set('pos',`${place+1}<small>/${standing.length}</small>`);
-  ui.set('lap',`لفة ${Math.max(1,Math.min(race.laps,c.lap+1))}/${race.laps}`);
-  ui.set('times',`<b>${fmt(c.finished||t)}</b><small>اللفة ${fmt(c.finished?c.lastLap:t-c.lapStart)}</small>${c.bestLap?`<small>الأحسن ${fmt(c.bestLap)}</small>`:''}`);
+  ui.set('lap',`${L('لفة','Lap')} ${Math.max(1,Math.min(race.laps,c.lap+1))}/${race.laps}`);
+  ui.set('times',`<b>${fmt(c.finished||t)}</b><small>${L('اللفة','This lap')} ${fmt(c.finished?c.lastLap:t-c.lapStart)}</small>${c.bestLap?`<small>${L('الأحسن','Best')} ${fmt(c.bestLap)}</small>`:''}`);
   const d=lapDelta(c,t,race.track.length);
   ui.set('delta',d==null?'':`<span class="${d>0?'up':'down'}">${d>0?'+':'−'}${Math.abs(d).toFixed(2)}</span>`);
   // seconds to the car ahead (▲) and the car behind (▼)
@@ -470,11 +477,11 @@ function hud(v,rect,standing){
   ui.set('gaps',gaps);
   ui.dial({rpm:c.rpm,kmh:Math.round(c.speed*3.6),gear:c.gear<0?'R':c.gear,abs:c.abs,tc:c.tcCut<0.9,blink:(performance.now()/90|0)%2===0});
   let text=v.noteT>0?v.note:'';
-  if(v.cursor!=null) text='⏪ رجوع الزمن';
-  else if(race.time<0) text=race.time>-3?String(Math.ceil(-race.time)):'استعد';
-  else if(race.time<1) text='انطلق!';
-  else if(!text&&c.draft>0.3) text='سلِبستريم »';
-  else if(!text){ const t2=race.track, along=Math.sin(c.h)*t2.tx[c.hint]+Math.cos(c.h)*t2.tz[c.hint]; if(along<-0.3&&c.speed>3) text='عكس الاتجاه ⚠'; }
+  if(v.cursor!=null) text=L('⏪ رجوع الزمن','⏪ Rewind');
+  else if(race.time<0) text=race.time>-3?String(Math.ceil(-race.time)):L('استعد','Get ready');
+  else if(race.time<1) text=L('انطلق!','GO!');
+  else if(!text&&c.draft>0.3) text=L('سلِبستريم »','Slipstream »');
+  else if(!text){ const t2=race.track, along=Math.sin(c.h)*t2.tx[c.hint]+Math.cos(c.h)*t2.tz[c.hint]; if(along<-0.3&&c.speed>3) text=L('عكس الاتجاه ⚠','Wrong way ⚠'); }
   ui.set('note',text);
 }
 function minimap(){
@@ -661,7 +668,7 @@ function raceFrame(inputs,dt){
 let prev=performance.now(), meterT=0, meterN=0;
 { const gl=renderer.getContext(), info=gl.getExtension('WEBGL_debug_renderer_info');
   const name=info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):'';
-  if(/swiftshader|llvmpipe|basic render/i.test(name)) $('gpu').textContent='⚠ اللعبة مش شغالة على كارت الشاشة، وده بيعمل تأخير كبير. حدّث تعريف الكارت، ولو بتلعب من المتصفح فعّل Hardware acceleration.'; }
+  $('gpu').hidden=!/swiftshader|llvmpipe|basic render/i.test(name); }
 function frame(now){
   const dt=Math.min(0.1,Math.max(0,(now-prev)/1000)); prev=now;
   if(race&&!document.hidden) adapt(dt*1000);
@@ -676,6 +683,6 @@ addEventListener('gamepaddisconnected',e=>{ const dev='pad'+e.gamepad.index; if(
 addEventListener('gamepadconnected',()=>renderMenu());
 
 loadCarAssets().then(()=>{ $('loading').remove(); showBackdrop(); renderMenu(); renderer.setAnimationLoop(frame); })
-  .catch(e=>{ $('loading').textContent='حصل خطأ في التحميل: '+e.message; console.error(e); });
+  .catch(e=>{ $('loading').textContent=L('حصل خطأ في التحميل: ','Loading failed: ')+e.message; console.error(e); });
 window.__sebaq={ audioInfo, photo:null, start:()=>{ if(!locals.length) locals.push(newPlayer('kb1',0)); startPressed('kb1'); }, quit:()=>endRace(), get race(){ return race; }, get net(){ return net; }, get locals(){ return locals; }, settings, step:n=>{ for(let i=0;i<n;i++) step(DT,{}); },
   stats:()=>{ const i=renderer.info; i.autoReset=false; i.reset(); frame(performance.now()); const s={calls:i.render.calls,triangles:i.render.triangles,textures:i.memory.textures,geometries:i.memory.geometries}; i.autoReset=true; return s; } };

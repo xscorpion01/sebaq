@@ -76,8 +76,8 @@ export const tuftTex=(hue,light)=>canvasTex(256,128,g=>{
     g.beginPath(); g.moveTo(x,128); g.quadraticCurveTo(x+(r()-0.5)*20,128-h*0.6,x+(r()-0.5)*56,128-h); g.stroke(); }
 },false);
 export const fenceTex=()=>canvasTex(64,64,g=>{ g.strokeStyle='rgba(120,128,140,.92)'; g.lineWidth=1.7; for(let k=-64;k<=128;k+=16){ g.beginPath(); g.moveTo(k,0); g.lineTo(k+64,64); g.moveTo(k,64); g.lineTo(k+64,0); g.stroke(); } });
-// trackside advertising for made-up businesses
-export const BRANDS=[['بنزين الصقر','#0b3d91','#ffd23f'],['كاوتش النمر','#151515','#ff8c1a'],['شاي العصاري','#8f1d1d','#fff1d0'],['عصير القصب أبو علي','#1f6b2a','#f4ffd8'],['كشري الأسطى','#e9e4d8','#b0201a'],['سباق GP','#d81f26','#ffffff']];
+// trackside advertising for made-up businesses: Arabic name, background, lettering, English name
+export const BRANDS=[['بنزين الصقر','#0b3d91','#ffd23f','Falcon Fuel'],['كاوتش النمر','#151515','#ff8c1a','Tiger Tyres'],['شاي العصاري','#8f1d1d','#fff1d0','Sunset Tea'],['عصير القصب أبو علي','#1f6b2a','#f4ffd8','Abu Ali Cane Juice'],['كشري الأسطى','#e9e4d8','#b0201a','El Osta Koshary'],['سباق GP','#d81f26','#ffffff','Sebaq GP']];
 export const signTex=([name,bg,fg])=>canvasTex(512,96,(g,w,h)=>{ g.fillStyle=bg; g.fillRect(0,0,w,h); g.fillStyle=fg; g.fillRect(0,0,w,6); g.fillRect(0,h-6,w,6);
   g.font='bold 54px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(name,w/2,h/2+3,w-30); },false);
 export function facade(variant){

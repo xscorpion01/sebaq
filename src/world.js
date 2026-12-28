@@ -7,6 +7,7 @@ import nightHdr from './assets/night.hdr';
 import waterUrl from './assets/water.jpg';
 import { rng, canvasTex } from './util.js';
 import { fbm, dataTex, asphalt, sand, scrub, frondTex, leafTex, tuftTex, fenceTex, signTex, facade, crowdAtlas, BRANDS } from './textures.js';
+import { lang, L } from './lang.js';
 import { createReflection } from './reflect.js';
 import { createLine } from './line.js';
 import { dawnSky } from './sky.js';
@@ -264,7 +265,8 @@ export function buildWorld(renderer, track, quality, players=1){
   // fence posts and sponsor boards
   const posts=[]; for(let i=0;i<track.n;i+=3) for(const s of [1,-1]){ const o=s*(track.limit+0.46); posts.push({x:track.x[i]+track.lx[i]*o,z:track.z[i]+track.lz[i]*o}); }
   inst(new THREE.CylinderGeometry(0.045,0.055,3.3,5).translate(0,1.65,0),steel,posts,false);
-  const boards=BRANDS.map((b,k)=>once('sign-'+k,()=>signTex(b)));
+  const brands=BRANDS.map(([name,bg,fg,en])=>[L(name,en),bg,fg]);
+  const boards=brands.map((b,k)=>once('sign-'+lang()+k,()=>signTex(b)));
   const perBrand=boards.map(()=>[]);
   for(let i=20,k=0;i<track.n-10;i+=23,k++){ const s=k%2?1:-1, o=s*(track.limit+0.14), x=track.x[i]+track.lx[i]*o, z=track.z[i]+track.lz[i]*o; perBrand[k%boards.length].push({x,z,y:0.66,a:facing(i,s),s:1}); }
   perBrand.forEach((list,k)=>list.length&&inst(new THREE.PlaneGeometry(4.6,0.62),std({map:boards[k],roughness:0.45,emissive:0xffffff,emissiveMap:boards[k],emissiveIntensity:night?0.55:0.04}),list,false));
@@ -280,7 +282,7 @@ export function buildWorld(renderer, track, quality, players=1){
   const gantry=new THREE.Group(); gantry.position.set(track.x[0],0,track.z[0]); gantry.rotation.y=hd; scene.add(gantry);
   const part=(geo,mat,x,y,z,shadow=true)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.castShadow=shadow; gantry.add(m); return m; };
   part(mergeGeometries([1,-1].flatMap(s=>[-0.45,0.45].map(dz=>new THREE.CylinderGeometry(0.16,0.2,7.6,8).translate(s*(track.half+2),3.8,dz)))),steel,0,0,0);
-  const banner=once('banner-'+track.def.id,()=>canvasTex(1024,128,(g,w,h)=>{ g.fillStyle='#10131a'; g.fillRect(0,0,w,h); g.fillStyle='#ffcc33'; g.fillRect(0,h-8,w,8); g.font='bold 80px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(track.def.name,w/2,h/2); },false));
+  const banner=once('banner-'+lang()+track.def.id,()=>canvasTex(1024,128,(g,w,h)=>{ g.fillStyle='#10131a'; g.fillRect(0,0,w,h); g.fillStyle='#ffcc33'; g.fillRect(0,h-8,w,8); g.font='bold 80px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText(L(track.def.name,track.def.en),w/2,h/2); },false));
   const bm=std({map:banner,emissive:0xffffff,emissiveMap:banner,emissiveIntensity:night?0.8:0.25,roughness:0.5});
   part(new THREE.BoxGeometry(track.def.width+4.6,1.5,0.5),[steel,steel,steel,steel,bm,bm],0,6.9,0);
   const lamps=[];
@@ -318,7 +320,7 @@ export function buildWorld(renderer, track, quality, players=1){
   const chairs=['#1d5fb4','#b3261e','#d29a1a'].map((colour,k)=>std({roughness:0.55,map:once('chair-'+k,()=>{
     const t=canvasTex(64,32,g=>{ g.fillStyle='#4a4f58'; g.fillRect(0,0,64,32); g.fillStyle=colour; g.beginPath(); g.roundRect(9,3,46,29,9); g.fill(); g.fillStyle='rgba(255,255,255,.18)'; g.fillRect(14,6,36,4); });
     t.repeat.set(30,1); return t; })}));
-  const fascia=BRANDS.map((b,k)=>once('fascia-'+k,()=>{ const t=signTex(b); t.wrapS=THREE.RepeatWrapping; t.repeat.set(5,1); return t; }))
+  const fascia=brands.map((b,k)=>once('fascia-'+lang()+k,()=>{ const t=signTex(b); t.wrapS=THREE.RepeatWrapping; t.repeat.set(5,1); return t; }))
     .map(t=>std({map:t,roughness:0.5,emissive:0xffffff,emissiveMap:t,emissiveIntensity:night?0.6:0.05}));
   const steps=mergeGeometries(Array.from({length:7},(_,row)=>new THREE.BoxGeometry(27,0.75*(row+1),1.1).translate(0,0.375*(row+1),2.4-row*1.1)));
   const backs=mergeGeometries(Array.from({length:7},(_,row)=>new THREE.PlaneGeometry(26.6,0.36).translate(0,0.75*(row+1)+0.18,2.4-row*1.1-0.42)));

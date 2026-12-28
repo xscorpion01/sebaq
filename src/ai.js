@@ -1,7 +1,7 @@
 export const DIFFICULTY=[
-  {name:'سهل',  lat:0.92,brake:0.8, power:0.86},
-  {name:'متوسط',lat:1.07,brake:0.95,power:0.97},
-  {name:'صعب',  lat:1.16,brake:1.02,power:1.03},
+  {name:'سهل',  en:'Easy',  lat:0.92,brake:0.8, power:0.86},
+  {name:'متوسط',en:'Medium',lat:1.07,brake:0.95,power:0.97},
+  {name:'صعب',  en:'Hard',  lat:1.16,brake:1.02,power:1.03},
 ];
 export class Driver{
   constructor(track,diff,k){
