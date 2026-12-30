@@ -75,7 +75,7 @@ const gores=(a,b,c)=>canvasTex(256,128,(g,w,h)=>{
   g.fillStyle=c; g.fillRect(0,h*0.5,w,h*0.13); g.fillRect(0,h*0.9,w,h*0.1);
 },false);
 
-export function buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,dist,height,facing,bank,quality}){
+export function buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,dist,height,facing,bank,quality,storm=false}){
   const r=rng(2024), keep=[], animated=[];
   const at=(i,o)=>({x:track.x[i]+track.lx[i]*o,z:track.z[i]+track.lz[i]*o});
   const heading=i=>Math.atan2(track.tx[i],track.tz[i]);
@@ -188,32 +188,34 @@ export function buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,
   });
 
   /* ---- hot-air balloons ---- */
-  const profile=[[0.9,0],[2.3,1.1],[5.3,4],[6.7,7.4],[6.4,11],[4.6,13.7],[2.2,15.1],[0.01,15.5]].map(([x,y])=>new THREE.Vector2(x,y));
-  const envelope=new THREE.LatheGeometry(profile,24);
-  const gondola=mergeGeometries([new THREE.BoxGeometry(1.8,1.3,1.8).translate(0,-3.6,0),...[[1,1],[1,-1],[-1,1],[-1,-1]].map(([a,b])=>new THREE.CylinderGeometry(0.035,0.035,3.3,4).rotateX(b*0.04).rotateZ(-a*0.04).translate(a*0.75,-1.45,b*0.75))]);
-  const flame=std({color:0x000000,emissive:0xffa040,emissiveIntensity:4});
-  const cx=(track.minX+bank)/2, cz=(track.minZ+track.maxZ)/2;
-  // the first few hang where the long straight looks
-  const spots=[[-70,62,track.maxZ+150],[95,104,track.maxZ+260],[-260,88,track.maxZ+90],[210,70,cz+120],[-480,130,cz+200],[-330,75,track.minZ-60],[150,150,track.minZ-260],[-120,170,cz-380],[320,120,track.maxZ+40]];
-  const colours=[['#d8342a','#f6c544','#2356a8'],['#2356a8','#eee8da','#d8342a'],['#1f8a5b','#f08a24','#6d2f86']];
-  const flights=colours.map((c,n)=>{
-    const list=spots.filter((_,k)=>k%3===n);
-    const skin=gores(...c), m=[new THREE.InstancedMesh(envelope,std({map:skin,roughness:0.65,emissive:0xffffff,emissiveMap:skin,emissiveIntensity:0.1,side:THREE.DoubleSide}),list.length),
-      new THREE.InstancedMesh(gondola,timber,list.length), new THREE.InstancedMesh(new THREE.SphereGeometry(0.28,8,6).scale(1,1.8,1).translate(0,-0.9,0),flame,list.length)];
-    for(const x of m){ x.frustumCulled=false; scene.add(x); }
-    return { m, list:list.map(([x,y,z],k)=>({x:cx+x,y,z,ph:n*2.1+k*1.7,s:0.85+((n+k)%3)*0.18})) };
-  });
-  animated.push(t=>{
-    for(const {m,list} of flights){
-      list.forEach((b,k)=>{
-        dummy.position.set(b.x+Math.sin(t*0.021+b.ph)*24, b.y+Math.sin(t*0.16+b.ph)*3.5, b.z+t*0.6*Math.sin(b.ph));
-        dummy.rotation.set(0,t*0.03+b.ph,0); dummy.scale.setScalar(b.s); dummy.updateMatrix();
-        for(const x of m) x.setMatrixAt(k,dummy.matrix);
-      });
-      for(const x of m) x.instanceMatrix.needsUpdate=true;
-    }
-    flame.emissiveIntensity=Math.sin(t*2.3)>0.4?5:0.6;       // the burners fire in bursts
-  });
+  if(!storm){                       // nobody flies a balloon in the rain
+    const profile=[[0.9,0],[2.3,1.1],[5.3,4],[6.7,7.4],[6.4,11],[4.6,13.7],[2.2,15.1],[0.01,15.5]].map(([x,y])=>new THREE.Vector2(x,y));
+    const envelope=new THREE.LatheGeometry(profile,24);
+    const gondola=mergeGeometries([new THREE.BoxGeometry(1.8,1.3,1.8).translate(0,-3.6,0),...[[1,1],[1,-1],[-1,1],[-1,-1]].map(([a,b])=>new THREE.CylinderGeometry(0.035,0.035,3.3,4).rotateX(b*0.04).rotateZ(-a*0.04).translate(a*0.75,-1.45,b*0.75))]);
+    const flame=std({color:0x000000,emissive:0xffa040,emissiveIntensity:4});
+    const cx=(track.minX+bank)/2, cz=(track.minZ+track.maxZ)/2;
+    // the first few hang where the long straight looks
+    const spots=[[-70,62,track.maxZ+150],[95,104,track.maxZ+260],[-260,88,track.maxZ+90],[210,70,cz+120],[-480,130,cz+200],[-330,75,track.minZ-60],[150,150,track.minZ-260],[-120,170,cz-380],[320,120,track.maxZ+40]];
+    const colours=[['#d8342a','#f6c544','#2356a8'],['#2356a8','#eee8da','#d8342a'],['#1f8a5b','#f08a24','#6d2f86']];
+    const flights=colours.map((c,n)=>{
+      const list=spots.filter((_,k)=>k%3===n);
+      const skin=gores(...c), m=[new THREE.InstancedMesh(envelope,std({map:skin,roughness:0.65,emissive:0xffffff,emissiveMap:skin,emissiveIntensity:0.1,side:THREE.DoubleSide}),list.length),
+        new THREE.InstancedMesh(gondola,timber,list.length), new THREE.InstancedMesh(new THREE.SphereGeometry(0.28,8,6).scale(1,1.8,1).translate(0,-0.9,0),flame,list.length)];
+      for(const x of m){ x.frustumCulled=false; scene.add(x); }
+      return { m, list:list.map(([x,y,z],k)=>({x:cx+x,y,z,ph:n*2.1+k*1.7,s:0.85+((n+k)%3)*0.18})) };
+    });
+    animated.push(t=>{
+      for(const {m,list} of flights){
+        list.forEach((b,k)=>{
+          dummy.position.set(b.x+Math.sin(t*0.021+b.ph)*24, b.y+Math.sin(t*0.16+b.ph)*3.5, b.z+t*0.6*Math.sin(b.ph));
+          dummy.rotation.set(0,t*0.03+b.ph,0); dummy.scale.setScalar(b.s); dummy.updateMatrix();
+          for(const x of m) x.setMatrixAt(k,dummy.matrix);
+        });
+        for(const x of m) x.instanceMatrix.needsUpdate=true;
+      }
+      flame.emissiveIntensity=Math.sin(t*2.3)>0.4?5:0.6;       // the burners fire in bursts
+    });
+  }
 
   const animate=t=>{ for(const f of animated) f(t); };
   animate(0);

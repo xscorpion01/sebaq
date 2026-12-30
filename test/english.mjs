@@ -9,7 +9,9 @@ await page.addInitScript(()=>{
   window.__pads=[mk(0),mk(1)]; navigator.getGamepads=()=>window.__pads;
 });
 const load=async()=>{ await page.waitForSelector('#loading',{state:'detached',timeout:180000}); };
-await page.goto('file://'+process.cwd()+'/dist/sebaq.html'); await load();
+// served from an address, so that what the game saves is still there after the reload (not so sure for files here)
+await page.route('https://sebaq.test/**',r=>r.fulfill({path:'dist/sebaq.html',contentType:'text/html; charset=utf-8'}));
+await page.goto('https://sebaq.test/'); await load();
 const frames=(n=3)=>page.evaluate(n=>new Promise(r=>{ const f=()=>n--?requestAnimationFrame(f):r(); f(); }),n);
 const press=async(p,b)=>{ for(const on of [true,false]){ await page.evaluate(([p,b,on])=>{ __pads[p].buttons[b]={pressed:on,value:on?1:0}; },[p,b,on]); await frames(); } };
 let failed=0; const check=(name,ok,info='')=>{ console.log(ok?'ok  ':'FAIL',name,info); if(!ok) failed++; };
@@ -38,7 +40,10 @@ await screen('countdown');
 await page.evaluate(()=>{ __pads[0].buttons[7]={pressed:true,value:1}; __sebaq.step(120*9); }); await frames(5);
 await screen('race screen','race');
 await page.evaluate(()=>{ __pads[0].buttons[7]={pressed:false,value:0}; });
-await press(0,9); await screen('pause menu'); await press(0,0);
+await press(0,9); await screen('pause menu');
+await page.click('#photo'); await frames(5); await screen('photo mode','photo'); await press(0,1); await frames(5);
+check('photo mode closes back to the pause menu',await page.isVisible('#pause'));
+await press(0,9);
 // finish the race: throttle down so both cars roll over the line
 await page.evaluate(()=>{ for(const p of __pads) p.buttons[7]={pressed:true,value:1}; }); await frames(3);
 await page.evaluate(()=>{ const R=__sebaq.race; for(const c of R.cars) if(c.local){ c.total=R.laps*R.track.length-1; c.lap=R.laps-1; } __sebaq.step(120*3); }); await frames(5);
@@ -53,6 +58,11 @@ check('back in the menu',await page.isVisible('#menu'));
 await page.click('text=🔤 العربية'); await frames();
 at=await page_(); check('switches back to Arabic',at.lang==='ar'&&at.dir==='rtl'&&at.title==='سباق',JSON.stringify(at));
 await page.click('text=🔤 English'); await frames();
+// the new choices: rain and the time trial
+await page.evaluate(()=>{ __sebaq.settings.mode=2; __sebaq.settings.weather=2; __sebaq.start(); }); await frames(5);
+await screen('time trial in the rain');
+await page.evaluate(()=>__sebaq.quit()); await frames(5);
+await screen('menu with time trial and rain');
 await page.reload(); await load(); await frames();
 at=await page_(); check('the choice is remembered',at.lang==='en',JSON.stringify(at));
 check('no page errors',errors.length===0,errors.slice(0,3).join(' | '));

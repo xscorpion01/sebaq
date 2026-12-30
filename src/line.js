@@ -1,8 +1,8 @@
 // driving line on the road: blue where you can push, amber at the limit, red where you have to brake
 import * as THREE from 'three';
 
-export function createLine(track){
-  const n=track.n, speed=track.speedProfile(1.15,0.95);        // what a clean lap can carry
+export function createLine(track,grip=1){
+  const n=track.n, speed=track.speedProfile(1.15*grip,0.95*grip);        // what a clean lap can carry
   const pos=[], s=[], v=[], u=[], idx=[];
   for(let i=0;i<=n;i++){
     const k=i%n, a=(k+n-1)%n, b=(k+1)%n;

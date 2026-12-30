@@ -13,7 +13,7 @@ await tap(1,2); await tap(2,3);   // pad 2: manual, pad 3: traction off
 console.log(await page.evaluate(()=>__sebaq.locals.map(l=>[l.dev,l.color,l.manual,l.tc])));
 await page.screenshot({path:'test/lobby4.png'});
 const shoot=async name=>{ await tap(0,9); await page.waitForTimeout(1500); await page.evaluate(()=>__sebaq.step(120*8)); await page.waitForTimeout(3000); await page.screenshot({path:`test/${name}.png`}); };
-const toMenu=async()=>{ await tap(0,9); await tap(0,13); await tap(0,13); await tap(0,0); await page.waitForTimeout(1500); };
+const toMenu=async()=>{ await tap(0,9); await tap(0,12); await tap(0,0); await page.waitForTimeout(1500); };        // up from Resume wraps to Quit
 await shoot('four'); await toMenu();
 await tap(3,1); await shoot('three'); await toMenu();
 await tap(2,1); await page.evaluate(()=>{ __sebaq.settings.split=1; __sebaq.settings.mode=1; __sebaq.settings.laps=1; });

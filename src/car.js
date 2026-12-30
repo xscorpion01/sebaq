@@ -14,7 +14,7 @@ const FZ0=M*G/4;
 
 export class Car {
   constructor(track, slot){
-    this.track=track; this.power=1; this.gripMul=1;
+    this.track=track; this.power=1; this.gripMul=1; this.puddle=null; this.splash=0;      // gripMul and puddle come from the weather
     this.place(slot.x,slot.z,slot.h);
     const loc=track.locate(this.x,this.z);
     this.hint=loc.i; this.s=loc.s; this.d=loc.d;
@@ -66,7 +66,7 @@ export class Car {
 
     // steering: limited by the grip available at this speed, more while sliding
     const slide=sp>4?Math.abs(Math.atan2(v,Math.abs(u))):0;
-    this.maxS=Math.min(0.6, A_PK*1.05+L*(1.55*G+0.0022*sp*sp)/Math.max(sp*sp,1)+slide*0.85);
+    this.maxS=Math.min(0.6, A_PK*1.05+L*(1.55*G+0.0022*sp*sp)*this.gripMul/Math.max(sp*sp,1)+slide*0.85);
     const want=-clamp(inp.steer,-1,1)*this.maxS;
     this.steer+=clamp(want-this.steer,-9*dt,9*dt);
 
@@ -77,6 +77,9 @@ export class Car {
     const tan=[this.track.tx[this.hint], this.track.tz[this.hint]];
     const across=sh*this.track.lx[this.hint]+ch*this.track.lz[this.hint];   // wheel offset across the road
     const sideways=ch*this.track.lx[this.hint]-sh*this.track.lz[this.hint];
+    // standing water under each wheel
+    const water=[0,0,0,0];
+    if(this.puddle){ for(let w=0;w<4;w++) water[w]=this.puddle(this.x+sh*WX[w]+ch*WY[w], this.z+ch*WX[w]-sh*WY[w]); this.splash=Math.max(...water); }
     for(let n=0;n<SUB;n++){
       // sprung mass: accelerations reach the tyres through springs and dampers
       this.lonV+=(196*(this.axS-this.lon)-19.6*this.lonV)*h; this.lon+=this.lonV*h;
@@ -105,7 +108,7 @@ export class Car {
         const wu=bu*cs+bv*sn, wv=-bu*sn+bv*cs;               // in wheel frame
         const off=Math.abs(this.d+WX[w]*across+WY[w]*sideways)>this.track.half+0.9;
         if(off&&n===0) offWheels++;
-        const mu=(off?0.9:1.68)*this.gripMul*(1-0.07*clamp(fz[w]/FZ0-1,-1,1.5));
+        const mu=(off?0.9:1.68)*this.gripMul*(1-0.1*water[w])*(1-0.07*clamp(fz[w]/FZ0-1,-1,1.5));
         const ref=Math.max(Math.abs(wu),3.5);
         const kappa=(this.omega[w]*RW-wu)/ref, alpha=Math.atan2(wv,ref);
         const sx=kappa/K_PK, sy=alpha/A_PK, sg=Math.hypot(sx,sy)||1e-6;

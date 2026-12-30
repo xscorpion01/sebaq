@@ -59,7 +59,7 @@ function beamTexture(){
   const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace; return tex;
 }
 
-export function createEffects(scene,{theme,cars:grid}){
+export function createEffects(scene,{theme,cars:grid,wet=theme==='night'}){
   const night=theme==='night', desert=theme==='desert'||theme==='luxor';
   const pos=new Float32Array(SKIDS*18); let head=0;
   const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.BufferAttribute(pos,3));
@@ -67,7 +67,8 @@ export function createEffects(scene,{theme,cars:grid}){
   skid.frustumCulled=false; scene.add(skid);
   const smoke=pool(scene,700,THREE.NormalBlending), glow=pool(scene,420,THREE.AdditiveBlending);
   const colour=hex=>new THREE.Color(hex), hdr=(r,g,b)=>new THREE.Color(r,g,b);
-  const TYRE=colour(0xdcdcdc), DUST=colour(desert?0xd2b488:0x97896a), SPRAY=colour(night?0x9aa8c4:0xffffff),
+  // in the rain sand throws up as mud, and the spray is a grey veil by day
+  const TYRE=colour(0xdcdcdc), DUST=colour(wet?(desert?0x8a6e4c:0x5c5244):desert?0xd2b488:0x97896a), SPRAY=colour(night?0x9aa8c4:0xcfd6e0),
         SPARK=hdr(9,4.2,1.1), FLAME=hdr(7,2.4,0.5), BLUE=hdr(1.2,2.2,7);
   const last=new Map(), gears=new Map();
 
@@ -87,7 +88,9 @@ export function createEffects(scene,{theme,cars:grid}){
       for(const c of cars){
         if(c.rewinding){ last.delete(c.id+':0'); last.delete(c.id+':1'); gears.delete(c.id); c.spark=null; continue; }     // no marks while running backwards
         const speed=c.speed, sh=Math.sin(c.h), ch=Math.cos(c.h);
-        const skidding=c.slip>0.35&&!c.surface, dust=c.surface&&speed>6, spray=night&&!c.surface&&speed>14;
+        // a wet road takes no rubber and gives no tyre smoke: a sliding or splashing car just throws more water
+        const skidding=!wet&&c.slip>0.35&&!c.surface, dust=c.surface&&speed>6, spray=wet&&!c.surface&&speed>14;
+        const splash=wet&&!c.surface&&speed>9&&c.splash>0.45, thrown=spray?1+Math.min(1,c.slip)*0.8:0;
         const at=(side,back,y)=>({x:c.x+sh*back+ch*side, y, z:c.z+ch*back-sh*side});
         [0.86,-0.86].forEach((side,w)=>{
           const {x,z}=at(side,-1.38,0), key=c.id+':'+w, prev=last.get(key);
@@ -105,7 +108,8 @@ export function createEffects(scene,{theme,cars:grid}){
           const drift={vx:c.vx*0.18+rnd(-0.8,0.8), vz:c.vz*0.18+rnd(-0.8,0.8)};
           if(skidding) smoke.emit({x,y:0.3,z,...drift,vy:rnd(0.4,1.1),drag:1.2,life:rnd(0.8,1.3),size:0.7,grow:3.2,color:TYRE,alpha:0.3*Math.min(1,c.slip*1.6)});
           if(dust) smoke.emit({x,y:0.3,z,...drift,vy:rnd(0.3,1.2),drag:1,life:rnd(0.9,1.5),size:0.9,grow:3.8,color:DUST,alpha:0.42});
-          if(spray) smoke.emit({x,y:0.25,z,vx:c.vx*0.55+rnd(-1,1),vz:c.vz*0.55+rnd(-1,1),vy:rnd(0.5,1.6),drag:2.2,life:rnd(0.35,0.6),size:0.45,grow:2.3,color:SPRAY,alpha:Math.min(0.16,speed*0.0032)});
+          if(spray) smoke.emit({x,y:0.25,z,vx:c.vx*0.55+rnd(-1,1),vz:c.vz*0.55+rnd(-1,1),vy:rnd(0.5,1.6),drag:2.2,life:rnd(0.35,0.6),size:0.45,grow:2.3*thrown,color:SPRAY,alpha:Math.min(0.16,speed*0.0032)*thrown});
+          if(splash) smoke.emit({x,y:0.2,z,vx:c.vx*0.4+ch*side*rnd(1,3),vz:c.vz*0.4-sh*side*rnd(1,3),vy:rnd(1.4,3),gravity:7,drag:1.2,life:rnd(0.3,0.55),size:0.35,grow:1.7,color:SPRAY,alpha:Math.min(0.42,speed*0.012)*c.splash});
         });
         if(c.spark){
           const [x,z,hit]=c.spark; c.spark=null;

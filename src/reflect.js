@@ -1,15 +1,15 @@
-// planar mirror for the rain-slicked night road
+// planar mirror for the rain-slicked road
 import * as THREE from 'three';
-export function createReflection(scene,hidden,clock){
+export function createReflection(scene,hidden,clock,strength=1){        // less by day: a grey sky mirrored at full strength glares
   const target=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
   const cam=new THREE.PerspectiveCamera(), matrix=new THREE.Matrix4(), dir=new THREE.Vector3(), up=new THREE.Vector3(), size=new THREE.Vector2();
-  const uniforms={ reflMap:{value:target.texture}, reflMatrix:{value:matrix}, reflOn:{value:0}, uTime:clock };
+  const uniforms={ reflMap:{value:target.texture}, reflMatrix:{value:matrix}, reflOn:{value:0}, uTime:clock, reflGain:{value:strength} };
   function patch(mat,puddles){
     mat.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,uniforms,{puddleMap:{value:puddles}});
       sh.vertexShader='uniform mat4 reflMatrix; varying vec4 vRefl; varying vec3 vWorld;\n'+sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n vWorld=(modelMatrix*vec4(transformed,1.)).xyz; vRefl=reflMatrix*vec4(vWorld,1.);');
-      sh.fragmentShader=`uniform sampler2D reflMap, puddleMap; uniform float reflOn, uTime; varying vec4 vRefl; varying vec3 vWorld;
+      sh.fragmentShader=`uniform sampler2D reflMap, puddleMap; uniform float reflOn, uTime, reflGain; varying vec4 vRefl; varying vec3 vWorld;
         // expanding rings where drops hit standing water
         vec2 drops(vec2 p){ vec2 c=floor(p), f=fract(p)-0.5; float h=fract(sin(dot(c,vec2(127.1,311.7)))*43758.5453);
           float age=fract(uTime*1.4+h*7.); vec2 q=f-(vec2(h,fract(h*13.7))-0.5)*0.4; float d=length(q)+1e-4;
@@ -22,7 +22,7 @@ export function createReflection(scene,hidden,clock){
           vec3 view=normalize(cameraPosition-vWorld);
           float fres=0.05+0.95*pow(1.-clamp(view.y,0.,1.),4.);
           vec3 refl=textureLod(reflMap,vRefl.xy/vRefl.w+wob,mix(3.2,0.6,wet)).rgb;
-          outgoingLight=outgoingLight*(1.-0.45*wet)+refl*mix(0.1,1.05,wet)*(0.22+fres);
+          outgoingLight=outgoingLight*(1.-0.45*wet)+refl*reflGain*mix(0.1,1.05,wet)*(0.22+fres);
         }
         #include <opaque_fragment>`);
     };

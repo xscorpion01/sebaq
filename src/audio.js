@@ -113,7 +113,7 @@ export function engineVoice(rival=false){
   };
 }
 
-// the sound of the place: a crowd near the grandstands, and rain at night
+// the sound of the place: a crowd near the grandstands, and rain when it falls
 export function ambience(raining){
   if(!ctx) return null;
   const crowd=gain(0,master), rain=gain(0,master);

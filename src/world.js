@@ -10,7 +10,8 @@ import { fbm, dataTex, asphalt, sand, scrub, frondTex, leafTex, tuftTex, fenceTe
 import { lang, L } from './lang.js';
 import { createReflection } from './reflect.js';
 import { createLine } from './line.js';
-import { dawnSky } from './sky.js';
+import { dawnSky, stormSky } from './sky.js';
+import { puddleNoise, WET_GRIP } from './weather.js';
 import { buildLuxor } from './luxor.js';
 
 // sunU = horizontal position of the sun inside each sky photo
@@ -78,17 +79,19 @@ function trackDistance(track,reach){
     return Math.sqrt(best); };
 }
 
-export function buildWorld(renderer, track, quality, players=1){
+// wet: is it raining (by default only Cairo's night is)
+export function buildWorld(renderer, track, quality, players=1, wet){
   const kind=track.def.theme, th=THEMES[kind], night=kind==='night', coast=kind==='coast', desert=kind==='desert', luxor=kind==='luxor', sandy=desert||luxor, r=rng(12345);
+  const rainy=wet??night, storm=rainy&&!night;          // storm: rain by day, under a grey sky
   const scene=new THREE.Scene();
   const add=(geo,mat,shadow=false,rec=false)=>{ const m=new THREE.Mesh(geo,mat); m.castShadow=shadow; m.receiveShadow=rec; scene.add(m); return m; };
   const std=o=>new THREE.MeshStandardMaterial(o);
   const cx=(track.minX+track.maxX)/2, cz=(track.minZ+track.maxZ)/2;
 
   /* ---- sky, light ---- */
-  const photo=sky(kind);
+  const photo=storm?once('storm-'+kind,()=>stormSky(sunOf(th))):sky(kind);
   const sunDir=sunOf(th);
-  scene.background=photo.tex; scene.backgroundIntensity=th.bg;
+  scene.background=photo.tex; scene.backgroundIntensity=storm?1:th.bg;
   const pm=new THREE.PMREMGenerator(renderer);
   let envRT;
   if(night){   // coloured city lights to reflect in the paint
@@ -97,11 +100,11 @@ export function buildWorld(renderer, track, quality, players=1){
     envRT=pm.fromScene(env,0,0.1,8000);
   } else envRT=pm.fromEquirectangular(photo.tex);
   pm.dispose();
-  scene.environment=envRT.texture; scene.environmentIntensity=th.env;
-  const fogColor=night?new THREE.Color(0x0d1020):photo.horizon.clone().multiplyScalar(th.bg);
-  scene.fog=new THREE.Fog(fogColor,th.fog[0],th.fog[1]);
-  scene.add(new THREE.HemisphereLight(th.hemi[0],th.hemi[1],th.hemi[2]));
-  const sun=new THREE.DirectionalLight(th.sun,th.sunI);
+  scene.environment=envRT.texture; scene.environmentIntensity=storm?1.15:th.env;
+  const fogColor=night?new THREE.Color(0x0d1020):photo.horizon.clone().multiplyScalar(storm?1:th.bg);
+  scene.fog=storm?new THREE.Fog(fogColor,110,Math.min(1500,th.fog[1]*0.6)):new THREE.Fog(fogColor,th.fog[0],th.fog[1]);
+  scene.add(storm?new THREE.HemisphereLight(0xc4d0e0,0x6c665c,0.85):new THREE.HemisphereLight(th.hemi[0],th.hemi[1],th.hemi[2]));
+  const sun=storm?new THREE.DirectionalLight(0xd4ddea,0.55):new THREE.DirectionalLight(th.sun,th.sunI);
   const reach=quality>2?90:60;
   if(quality>0){
     sun.castShadow=true; const size=[0,1024,2048,4096][quality]/(players>1?2:1); sun.shadow.mapSize.set(size,size);     // smaller views need less
@@ -203,8 +206,9 @@ export function buildWorld(renderer, track, quality, players=1){
   }));
   tar.map.repeat.set(4,4); tar.normal.repeat.set(4,4);
   tar.map.anisotropy=tar.normal.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
-  const roadMat=std({map:tar.map,normalMap:tar.normal,normalScale:new THREE.Vector2(0.3,0.3),color:night?0x6c6c80:luxor?0xfff0dc:0xffffff,roughness:night?0.45:0.82,metalness:0});
-  if(night){ roadMat.envMap=envRT.texture; roadMat.envMapIntensity=0.45; }
+  const roadMat=std({map:tar.map,normalMap:tar.normal,normalScale:new THREE.Vector2(0.3,0.3),color:night?(rainy?0x6c6c80:0x8c8a90):storm?0x7a7d85:luxor?0xfff0dc:0xffffff,roughness:rainy?0.45:night?0.74:0.82,metalness:0});
+  if(night){ roadMat.envMap=envRT.texture; roadMat.envMapIntensity=rainy?0.45:0.2; }
+  if(storm){ roadMat.envMap=envRT.texture; roadMat.envMapIntensity=0.55; roadMat.roughness=0.36; }
   const road=add(ribbon(track,track.half,-track.half,0,0,track.def.width),roadMat,false,true);
   const lines=add(ribbon(track,track.half,-track.half,0.006,0.006,track.def.width),std({map:paint,transparent:true,depthWrite:false,roughness:0.55,polygonOffset:true,polygonOffsetFactor:-1}),false,true);
   // rubber laid down along the racing line
@@ -225,7 +229,7 @@ export function buildWorld(renderer, track, quality, players=1){
     kerbs.push(add(ribbon(track,s>0?track.half+1.05:-track.half-0.55,s>0?track.half+0.55:-track.half-1.05,s>0?0.0:0.07,s>0?0.07:0.0,3,corner),kerbMat,false,true));
   }
 
-  const guide=createLine(track); scene.add(guide.mesh);
+  const guide=createLine(track,rainy?WET_GRIP:1); scene.add(guide.mesh);
 
   /* ---- barriers, fence, advertising ---- */
   const concrete=once('barrier-'+kind,()=>canvasTex(128,256,(g,w,h)=>{ g.fillStyle=th.trim[0]; g.fillRect(0,0,w,h); g.fillStyle=th.trim[1]; g.fillRect(w*0.62,0,w*0.38,h/2);
@@ -387,7 +391,7 @@ export function buildWorld(renderer, track, quality, players=1){
 
   let scenery=null;
   if(luxor){
-    scenery=buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,dist,height,facing,bank,quality});
+    scenery=buildLuxor({scene,track,inst,std,free,scatter,palms,tufts,rocks,dist,height,facing,bank,quality,storm});
   } else if(desert){
     palms(free(scatter(150*many|0,5,55)));
     tufts(free(scatter(1500*many|0,2,75)),44,28,1);
@@ -453,12 +457,13 @@ export function buildWorld(renderer, track, quality, players=1){
 
   /* ---- rain: streaks that wrap around whichever camera is drawing ---- */
   let rain=null;
-  if(night&&quality>0){
+  if(rainy&&quality>0){
     const count=quality>1?3200:1400, pos=new Float32Array(count*6), end=new Float32Array(count*2);
     for(let i=0;i<count;i++){ const x=r()*36, y=r()*18, z=r()*36; pos.set([x,y,z,x,y,z],i*6); end[i*2+1]=1; }
     const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('aEnd',new THREE.BufferAttribute(end,1));
-    rain=new THREE.LineSegments(g,new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-      uniforms:{uTime:clock,uWind:{value:new THREE.Vector3()}},
+    // glowing against the night, a pale grey veil against a day sky
+    rain=new THREE.LineSegments(g,new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:night?THREE.AdditiveBlending:THREE.NormalBlending,
+      uniforms:{uTime:clock,uWind:{value:new THREE.Vector3()},uColor:{value:new THREE.Color(...(night?[0.5,0.6,0.85]:[0.66,0.7,0.78]))},uAlpha:{value:night?0.34:0.3}},
       vertexShader:`attribute float aEnd; uniform float uTime; uniform vec3 uWind; varying float vA;
         void main(){
           vec3 box=vec3(36.,18.,36.), fall=vec3(1.6,-19.,0.7);
@@ -467,19 +472,28 @@ export function buildWorld(renderer, track, quality, players=1){
           float d=length(rel); vA=smoothstep(2.5,6.,d)*(1.-smoothstep(11.,18.,d))*(1.-aEnd*0.85);
           gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
         }`,
-      fragmentShader:`varying float vA; void main(){ gl_FragColor=vec4(vec3(0.5,0.6,0.85),vA*0.34); }` }));
+      fragmentShader:`uniform vec3 uColor; uniform float uAlpha; varying float vA; void main(){ gl_FragColor=vec4(uColor,vA*uAlpha); }` }));
     rain.frustumCulled=false; scene.add(rain);
   }
 
-  /* ---- wet road at night ---- */
+  /* ---- wet road ---- */
   let mirror=null;
-  if(night&&quality>1){
-    mirror=createReflection(scene,[road,lines,groove,ground,startLine,...shoulders,...kerbs,...grid,...(rain?[rain]:[])],clock);
-    const wet=once('puddles',()=>{ const n=fbm(256,5,5,rng(66)); return dataTex(256,(x,y,i)=>[n[i]*255,0,0],false); });
-    mirror.patch(roadMat,wet);
+  if(rainy&&quality>1){
+    mirror=createReflection(scene,[road,lines,groove,ground,startLine,...shoulders,...kerbs,...grid,...(rain?[rain]:[])],clock,night?1:0.92);
+    const puddles=once('puddles',()=>{ const n=puddleNoise(); return dataTex(256,(x,y,i)=>[n[i]*255,0,0],false); });
+    mirror.patch(roadMat,puddles);
+  }
+  // rain soaks everything it falls on: ground, verges and walls turn darker and shinier
+  if(storm){
+    const soaked=new Set([roadMat]);
+    scene.traverse(o=>{ const m=o.material; if(!o.isMesh||!m?.isMeshStandardMaterial||soaked.has(m)) return; soaked.add(m);
+      if(o===water) return;
+      m.color.multiplyScalar(0.74); m.roughness=Math.max(0.08,m.roughness*0.72);
+    });
   }
 
-  return { scene, sun, sunDir, night, mirror, guide, stands, look:{...th.look,exposure:th.exposure,sunDir,night},
+  const look=storm?{...th.look,rays:0,flare:0,bloom:0.16,threshold:1.5,saturation:0.92,contrast:1.05,tint:[0.975,0.995,1.025],shadows:[0.002,0.007,0.016]}:th.look;
+  return { scene, sun, sunDir, night, wet:rainy, cabinGlow:storm?2.6:1.5, mirror, guide, stands, look:{...look,exposure:storm?1.02:th.exposure,sunDir,night},
     animate(t){ clock.value=t+10; if(water) water.offset.set(t*0.006,t*0.011); scenery?.animate(t+10); },
     wind(x,z){ rain?.material.uniforms.uWind.value.set(x,0,z); },     // makes rain streak past a fast camera
     // t = race clock: five red lamps come on, one a half-second, and all go out at the start

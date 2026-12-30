@@ -20,7 +20,7 @@ for(let i=0;i<4;i++){
   console.log(i, await page.evaluate(()=>({t:__sebaq.race.time,me:__sebaq.race.views[0].car.speed*3.6,n:__sebaq.race.cars.length})));
   await page.screenshot({path:`test/race${i}.png`});
   await page.evaluate(()=>__btn(0,7,false));
-  await tap(0,9); await tap(0,13); await tap(0,13); await tap(0,0);
+  await tap(0,9); await tap(0,12); await tap(0,0);
   await page.waitForTimeout(2500);
 }
 // two-player split screen

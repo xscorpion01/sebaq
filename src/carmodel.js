@@ -146,7 +146,7 @@ export function buildCar(color,quality,{interior=true,near=quality>2?45:24}={}){
   const swap=lod.levels[1], home=swap?.distance;
 
   if(plate){ const p=new THREE.Mesh(new THREE.PlaneGeometry(plate.width,plate.height).rotateY(Math.PI),shared.plateMat); p.position.set(plate.center[0],plate.center[1],plate.center[2]-0.012); body.add(p); }
-  const sh=new THREE.Mesh(shared.shadowGeo,shared.shadow); sh.position.set(0,0.025,-0.05); sh.renderOrder=1; g.add(sh);
+  const sh=new THREE.Mesh(shared.shadowGeo,shared.shadow); sh.name='blob'; sh.position.set(0,0.025,-0.05); sh.renderOrder=1; g.add(sh);
 
   const q=new THREE.Quaternion(); let spinAngle=[0,0,0,0];
   return { group:g,
@@ -155,7 +155,7 @@ export function buildCar(color,quality,{interior=true,near=quality>2?45:24}={}){
     // distance at which the light model takes over (no argument: back to normal)
     detail(far){ if(swap) swap.distance=far??home; },
     // while the camera of this view sits in the seat: no glass in the way, cabin lit
-    inside(on){ for(const m of glass) m.visible=!on; for(const m of cabin) m.emissiveIntensity=on?1.5:0.1; },
+    inside(on,glow=1.5){ for(const m of glass) m.visible=!on; for(const m of cabin) m.emissiveIntensity=on?glow:0.1; },
     update(car,dt){
       g.position.set(car.x,0,car.z); g.rotation.y=car.h;
       const fwd=car.forward;

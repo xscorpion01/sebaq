@@ -31,6 +31,28 @@ Without downloading the app: open `dist/sebaq.html` in Chrome or Edge.
 - **The racing line** on the road: blue means full throttle, yellow is at the limit, red means brake. You can set it to braking zones only, or turn it off, in the menu.
 - **Rewind** goes back up to 10 seconds. Alone against the computer the whole race goes back. In split screen or online only your car does, and the time keeps running. A lap with a rewind does not count as a record.
 
+## Weather 🌧️
+In the menu: **Track default** (rain in Cairo, the other tracks are clear), **Clear**, or **Rain** on any track. In the rain there is less grip, puddles make the car slide, and a lap is about 10% slower. Rain has its own records and its own ghost.
+
+## Time trial (ghost car) 👻
+Choose **Mode: Time trial (ghost)** in the menu and you are alone on the track (or with your friends in split screen). Your best lap (from the second lap on, without rewind) is saved as a see-through car for you to race, and your difference to it shows as you drive. Each track has its ghost, and rain has a separate one.
+
+## Photo mode 📷
+Pause the race (Start or Esc) and choose **📷 Photo mode**. It is not available online.
+
+| | Gamepad | Keyboard / mouse |
+|---|---|---|
+| Orbit the car | left stick | drag, or WASD |
+| Closer / farther | RT / LT | mouse wheel, or E / Q |
+| Move the car in the frame | right stick | |
+| Lens | LB / RB | V |
+| Background blur | Y | C |
+| Filter (Natural, Cinema, Black and white, Warm) | X | R |
+| Take the photo | A | Enter |
+| Back | B or Start | Esc |
+
+Photos are PNG at 2560×1440 (more on a bigger screen). The desktop app saves them in **Pictures\Sebaq**; in a browser they go to your downloads.
+
 ## The menu
 The players' cars are parked on the start line, the camera circles whoever is choosing, and the colour changes in front of you. All the buttons are listed under **❓ Controls**.
 
@@ -73,10 +95,10 @@ If there is lag: turn on the FPS counter in the menu, and lower the level to Med
 ## Development
     npm install
     npm run build     # builds dist/sebaq.html
-    npm test          # physics and computer drivers, timing, replay
+    npm test          # physics and computer drivers, timing, replay, ghost
     npm run exe       # builds release/win64/Sebaq-win64.zip
 
-Browser tests (need Chrome): `node test/features.mjs`, `play.mjs`, `split.mjs`, `online.mjs`, `english.mjs` and `audio.mjs`.
+Browser tests (need Chrome): `node test/features.mjs`, `play.mjs`, `split.mjs`, `online.mjs`, `english.mjs`, `audio.mjs` and `extras.mjs`.
 
 | File | What is in it |
 |---|---|
@@ -85,6 +107,8 @@ Browser tests (need Chrome): `node test/features.mjs`, `play.mjs`, `split.mjs`, 
 | src/world.js | Scenery |
 | src/luxor.js, src/sky.js | The Luxor track and the sunrise sky |
 | src/line.js | Racing line |
+| src/weather.js | Rain and puddles |
+| src/ghost.js, src/ghostcar.js | The ghost car |
 | src/rewind.js | Rewind |
 | src/replay.js | Replay recording and cameras |
 | src/hud.js, src/timing.js | Race screen and time gaps |

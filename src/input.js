@@ -22,12 +22,14 @@ export function pollInput(){
     const p=pads[i]; if(!p||!p.connected){ prevButtons[i]=[]; continue; }
     const b=p.buttons.map(x=>x.pressed), val=n=>p.buttons[n]?.value||0, hit=n=>b[n]&&!prevButtons[i][n];
     let sx=p.axes[0]||0; const sy=p.axes[1]||0;
+    const soft=v=>Math.abs(v||0)<0.14?0:v;
     sx=Math.abs(sx)<0.06?0:Math.sign(sx)*Math.min(1,(Math.abs(sx)-0.06)/0.9)**1.12;
     const nav=[b[12]||sy<-0.6, b[13]||sy>0.6, b[14]||(p.axes[0]||0)<-0.6, b[15]||(p.axes[0]||0)>0.6];
     const was=prevButtons[i].nav||[];
     out['pad'+i]={ steer:b[14]?-1:b[15]?1:sx, throttle:val(7), brake:val(6), handbrake:!!b[0], look:!!b[1], rewind:!!b[8],
       up:hit(5), down:hit(4), cam:hit(3), reset:hit(2), ok:hit(0), back:hit(1), start:hit(9), prev:hit(4), next:hit(5),
-      navUp:nav[0]&&!was[0], navDown:nav[1]&&!was[1], navLeft:nav[2]&&!was[2], navRight:nav[3]&&!was[3] };
+      navUp:nav[0]&&!was[0], navDown:nav[1]&&!was[1], navLeft:nav[2]&&!was[2], navRight:nav[3]&&!was[3],
+      tilt:-soft(sy), zoom:val(7)-val(6), panX:soft(p.axes[2]), panY:-soft(p.axes[3]) };     // photo mode camera
     b.nav=nav; prevButtons[i]=b;
   }
   for(const id of ['kb1','kb2']){
@@ -38,7 +40,8 @@ export function pollInput(){
     s+=Math.max(-rate*dt,Math.min(rate*dt,dir-s)); kbSteer[id]=s;
     out[id]={ steer:s, throttle:k(m.up)?1:0, brake:k(m.down)?1:0, handbrake:k(m.hand), look:k(m.look), rewind:k(m.undo),
       up:h(m.gu), down:h(m.gd), cam:h(m.cam), reset:h(m.reset), ok:any(m.ok), back:any(m.back), start:any(m.start),
-      prev:h(m.prev), next:h(m.next), navUp:h(m.up), navDown:h(m.down), navLeft:h(m.left), navRight:h(m.right) };
+      prev:h(m.prev), next:h(m.next), navUp:h(m.up), navDown:h(m.down), navLeft:h(m.left), navRight:h(m.right),
+      tilt:(k(m.up)?1:0)-(k(m.down)?1:0), zoom:(k(m.gu)?1:0)-(k(m.gd)?1:0), lens:h(m.look) };
   }
   pressed.clear();
   return out;

@@ -39,7 +39,7 @@ input{font:inherit;font-size:30px;letter-spacing:8px;text-transform:uppercase;te
 table{border-collapse:collapse;margin:14px auto;font-size:17px}td,th{padding:6px 14px;text-align:start}tr.me{background:rgba(255,204,51,.18)}
 .view{position:fixed;pointer-events:none;text-shadow:0 2px 6px #000,0 0 2px #000;overflow:hidden}
 .tl{position:absolute;top:14px;left:18px;direction:ltr}.pos{font-size:58px;font-weight:800;font-style:italic;line-height:1}.pos small{font-size:24px}.lap{font-size:20px;direction:rtl}html[lang=en] .lap{direction:ltr}
-.tr{position:absolute;top:14px;right:18px;text-align:right;font-variant-numeric:tabular-nums}.times b{display:block;font-size:28px}.times small{display:block;font-size:14px}
+.tr{position:absolute;top:14px;right:18px;text-align:right;font-variant-numeric:tabular-nums}.times b{display:block;font-size:28px}.times small{display:block;font-size:14px}.times .ghost{color:#8fe0ff}
 .delta span{display:inline-block;direction:ltr;margin-top:3px;padding:0 9px;border-radius:6px;font-size:20px;font-weight:800;text-shadow:none}.delta .up{background:#c62828}.delta .down{background:#12894a}
 .gaps{margin-top:5px;direction:ltr;font-size:17px;font-weight:700}.gaps i{width:11px;height:11px;margin:0 6px;vertical-align:-1px}
 .dial{position:absolute;bottom:8px;right:12px;width:220px;height:220px;text-shadow:none}
@@ -54,6 +54,13 @@ body.watching #hud,body.watching #map{display:none}
 #replay .bar{position:absolute;left:0;right:0;top:0;width:auto;height:7vh;margin:0;border:0;border-radius:0;background:#000}#replay .bar.low{top:auto;bottom:0}
 #rbadge{position:absolute;top:9vh;right:24px;padding:3px 14px;border-radius:8px;background:rgba(0,0,0,.6);font-weight:800;font-size:18px;color:#ff5a4d}#rbadge #rname{color:#fff;margin-inline-start:10px}
 #rhint{position:absolute;bottom:2vh;left:0;right:0;text-align:center;font-size:14px;color:#aab4c6}
+body.photo #hud,body.photo #map,body.photo #fps{display:none!important}
+body.racing.photo{cursor:grab}
+#photobar{position:fixed;left:0;right:0;bottom:0;padding:26px 16px 10px;background:linear-gradient(transparent,rgba(0,0,0,.8));text-align:center;font-size:14px;line-height:1.7;color:#dfe5f0;z-index:4;pointer-events:none}
+#photobar small{color:#aab4c6}#photomode{color:#ffcc33;font-weight:700}
+#toast{position:fixed;top:22px;left:50%;transform:translateX(-50%);background:rgba(8,10,16,.88);padding:8px 18px;border-radius:10px;font-size:16px;z-index:6;white-space:nowrap}
+#flash{position:fixed;inset:0;background:#fff;pointer-events:none;z-index:8;opacity:0;animation:flash .45s ease-out}
+@keyframes flash{from{opacity:.9}to{opacity:0}}
 #sound{position:fixed;left:12px;top:12px;background:#000b;padding:6px 12px;border-radius:8px;font-size:13px;z-index:9}
 body.racing #sound{left:50%;transform:translateX(-50%)}
 </style>
@@ -79,6 +86,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
     فتيس مانيوال: RB أعلى · LB أقل<br>
     <b>View ⧉ (جنب Start)</b> دوس وامسك: رجوع الزمن ⏪<br>
     <b>بعد السباق:</b> Y تتفرج على الإعادة 🎬<br>
+    <b>من وقف مؤقت:</b> وضع التصوير 📷<br>
     <b>كيبورد 1:</b> WASD · Space هاندبريك · C كاميرا · R رجوع · Z الزمن · Esc وقف<br>
     <b>كيبورد 2:</b> الأسهم · Ctrl يمين هاندبريك · Shift يمين دخول · M الزمن<br>
     <small>العربية: Khronos CarConcept (CC BY 4.0) · السما: Poly Haven (CC0)</small>
@@ -90,6 +98,7 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
     Manual gearbox: RB gear up · LB gear down<br>
     <b>View ⧉ (next to Start)</b> hold: rewind ⏪<br>
     <b>After the race:</b> Y watches the replay 🎬<br>
+    <b>From the pause menu:</b> photo mode 📷<br>
     <b>Keyboard 1:</b> WASD · Space handbrake · C camera · R reset · Z rewind · Esc pause<br>
     <b>Keyboard 2:</b> arrows · Right Ctrl handbrake · Right Shift join · M rewind<br>
     <small>Car: Khronos CarConcept (CC BY 4.0) · Sky: Poly Haven (CC0)</small>
@@ -98,9 +107,12 @@ body.racing #sound{left:50%;transform:translateX(-50%)}
 <div id="hud"></div>
 <div id="fps" hidden></div>
 <canvas id="map" width="300" height="300" hidden></canvas>
-<div id="pause" class="box" hidden><div class="card"><h3><span class="ar">وقف مؤقت</span><span class="en">Paused</span></h3><button id="resume" class="row"><span class="ar">كمّل</span><span class="en">Resume</span></button><button id="restart" class="row"><span class="ar">ابدأ من الأول</span><span class="en">Restart</span></button><button id="quit" class="row"><span class="ar">اخرج للقايمة</span><span class="en">Quit to menu</span></button></div></div>
+<div id="pause" class="box" hidden><div class="card"><h3><span class="ar">وقف مؤقت</span><span class="en">Paused</span></h3><button id="resume" class="row"><span class="ar">كمّل</span><span class="en">Resume</span></button><button id="restart" class="row"><span class="ar">ابدأ من الأول</span><span class="en">Restart</span></button><button id="photo" class="row">📷 <span class="ar">وضع التصوير</span><span class="en">Photo mode</span></button><button id="quit" class="row"><span class="ar">اخرج للقايمة</span><span class="en">Quit to menu</span></button></div></div>
 <div id="results" class="box" hidden><div class="card"><h1 id="title"></h1><table id="table"></table><button id="watch" class="row"><span class="ar">🎬 شوف الإعادة (Y)</span><span class="en">🎬 Watch the replay (Y)</span></button><button id="again" class="row"></button><button id="tomenu" class="row"><span class="ar">القايمة (A)</span><span class="en">Menu (A)</span></button><p id="wait"><span class="ar">مستني صاحب الغرفة…</span><span class="en">Waiting for the host…</span></p><button id="leave" class="row"><span class="ar">خروج</span><span class="en">Leave</span></button></div></div>
 <div id="replay" hidden><i class="bar"></i><i class="bar low"></i><div id="rbadge">● <span class="ar">الإعادة</span><span class="en">Replay</span><span id="rname"></span></div><div id="rhint"><span class="ar">A كاميرا · X عربية تانية · RT أسرع · LT بالبطيء · B رجوع</span><span class="en">A camera · X next car · RT faster · LT slow motion · B back</span></div></div>
+<div id="photobar" hidden><span class="ar">العصاية: لف وارفع · RT/LT قرّب وبعّد · العصاية اليمين: حرّك الكادر · LB/RB العدسة · Y تمويه · X فلتر · <b>A صوّر</b> · B رجوع<br><small>كيبورد وماوس: اسحب أو WASD · العجلة أو Q/E للتقريب · V عدسة · C تمويه · R فلتر · Enter صوّر · Esc رجوع</small></span><span class="en">Left stick: orbit · RT/LT zoom · right stick: reframe · LB/RB lens · Y blur · X filter · <b>A take photo</b> · B back<br><small>Keyboard and mouse: drag or WASD · wheel or Q/E zoom · V lens · C blur · R filter · Enter photo · Esc back</small></span><div id="photomode"></div></div>
+<div id="toast" hidden></div>
+<div id="flash" hidden></div>
 <div id="sound" hidden><span class="ar">🔇 دوس أي زرار في الكيبورد أو كليك عشان الصوت يشتغل</span><span class="en">🔇 Press any key or click to turn the sound on</span></div>
 <script>/*BUNDLE*/</script>
 </body>

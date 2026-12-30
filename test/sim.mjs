@@ -2,6 +2,7 @@
 import {TRACKS,Track} from '../src/tracks.js';
 import {Car,collide} from '../src/car.js';
 import {Driver} from '../src/ai.js';
+import {WET_GRIP,puddleAt,isWet} from '../src/weather.js';
 const dt=1/120;
 for(const def of TRACKS){
   const t=new Track(def);
@@ -24,6 +25,31 @@ for(const def of TRACKS){
     console.log('  diff',diff,'laps',cars.map(c=>c.lap).join(','),'best',Math.min(...lapT.flat()).toFixed(1),'offTrack s',off.toFixed(1),'hits',wall);
   }
 }
+// the same tracks in the rain: less grip, standing water, and computer drivers who know it
+for(const def of TRACKS){
+  const t=new Track(def);
+  let water=0; for(let i=0;i<t.n;i++) for(let d=-t.half+1;d<t.half-1;d+=1) water+=puddleAt(t.x[i]+t.lx[i]*d,t.z[i]+t.lz[i]*d)>0.5?1:0;
+  const share=water/(t.n*Math.ceil(2*t.half-2))*100;
+  const run=(diff,wet)=>{
+    const cars=[...Array(6)].map((_,k)=>{ const c=new Car(t,t.gridSlot(k)); if(wet){ c.gripMul=WET_GRIP; c.puddle=puddleAt; } return c; });
+    const drv=cars.map((c,k)=>{ const d=new Driver(t,diff,k,wet?WET_GRIP*0.97:1); c.power=d.power; return d; });
+    let time=0, off=0, last=cars.map(()=>0), stuck=0; const lapT=cars.map(()=>[]);
+    while(time<230){
+      cars.forEach((c,k)=>{ const h=c.hint; c.step(dt,drv[k].drive(c,cars,dt)); if(c.surface) off+=dt; if(c.speed<1&&time>8) stuck+=dt;
+        const lap=Math.floor(c.total/t.length); if(lap>c.lap){ c.lap=lap; lapT[k].push(time-last[k]); last[k]=time; }
+        if(!isFinite(c.x+c.z+c.h)) throw new Error('NaN'); });
+      for(let a=0;a<6;a++) for(let b=a+1;b<6;b++) collide(cars[a],cars[b]);
+      time+=dt;
+    }
+    return { laps:cars.map(c=>c.lap).join(','), best:Math.min(...lapT.flat()), off, stuck };
+  };
+  for(const diff of [1,2]){
+    const dry=run(diff,false), wet=run(diff,true);
+    console.log(def.id,'diff',diff,'dry best',dry.best.toFixed(1),'| rain laps',wet.laps,'best',wet.best.toFixed(1),'offTrack s',wet.off.toFixed(1),'stuck s',wet.stuck.toFixed(1),'| puddles',share.toFixed(0)+'% of road');
+    if(!(wet.best>dry.best*1.04&&wet.best<dry.best*1.3)) throw new Error('rain should cost a sensible amount of lap time');
+  }
+}
+if(!(isWet('night',0)&&!isWet('desert',0)&&!isWet('night',1)&&isWet('desert',2))) throw new Error('weather choice');
 const t=new Track(TRACKS[0]); const c=new Car(t,t.gridSlot(0)); c.walls=()=>{}; c.d=0; c.progress=()=>{};
 let time=0,t100=0,t200=0;
 while(time<40){c.step(dt,{throttle:1,brake:0,steer:0});time+=dt;const k=c.speed*3.6;if(!t100&&k>100)t100=time;if(!t200&&k>200)t200=time;}

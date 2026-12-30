@@ -1,6 +1,7 @@
 // desktop shell: one full-screen window running the game
 const { app, BrowserWindow, Menu, session } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 
 // on laptops with two graphics chips use the fast one, and never throttle the game loop
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -35,6 +36,18 @@ function open() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
-  app.whenReady().then(open);
+  app.whenReady().then(() => {
+    // photos from photo mode go straight into Pictures/Sebaq, with no save dialog over the game
+    session.defaultSession.on('will-download', (event, item) => {
+      try {
+        const dir = path.join(app.getPath('pictures'), 'Sebaq');
+        fs.mkdirSync(dir, { recursive: true });
+        item.setSavePath(path.join(dir, path.basename(item.getFilename())));
+      } catch { /* no Pictures folder: Electron asks where to save */ }
+    });
+    open();
+  });
+  // lap records and ghosts are in web storage: write it to disk before leaving
+  app.on('before-quit', () => session.defaultSession.flushStorageData());
   app.on('window-all-closed', () => app.quit());
 }

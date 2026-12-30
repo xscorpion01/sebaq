@@ -48,3 +48,29 @@ export function dawnSky(sun,W=2048,H=1024){
   Object.assign(tex,{mapping:THREE.EquirectangularReflectionMapping,colorSpace:THREE.LinearSRGBColorSpace,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,flipY:true,needsUpdate:true});
   return {tex,horizon:new THREE.Color(...horizon)};
 }
+
+// a rainy ceiling: low grey cloud, darker bellies, and a paler patch where the sun hides behind it
+export function stormSky(sun,W=1024,H=512){
+  const data=new Uint16Array(W*H*4), half=THREE.DataUtils.toHalfFloat, one=half(1);
+  const horizon=[0,0,0], row=Math.floor(H*0.47);
+  for(let y=0;y<H;y++){
+    const el=(0.5-(y+0.5)/H)*Math.PI, ce=Math.cos(el), up=Math.sin(el);
+    for(let x=0;x<W;x++){
+      const ph=((x+0.5)/W-0.5)*Math.PI*2, dx=ce*Math.cos(ph), dz=ce*Math.sin(ph);
+      const h=Math.max(0,up), s=Math.max(0,dx*sun.x+up*sun.y+dz*sun.z);
+      const c=mix([0.34,0.37,0.41],[0.13,0.155,0.2],smooth(0,0.75,h));
+      // the cloud deck, seen flatter and flatter toward the horizon
+      const k=1/(h+0.16), u=dx*k, v=dz*k;
+      const big=fbm(u*0.85+3.1, v*0.85+7.7), fine=fbm(u*2.6+fbm(u,v)*1.6, v*2.6);
+      const dark=smooth(0.42,0.68,big*0.65+fine*0.35), pale=smooth(0.5,0.78,fine)*(1-dark), far=smooth(0.02,0.16,h);
+      mix(c,[0.055,0.066,0.088],dark*0.82*far); mix(c,[0.55,0.57,0.61],pale*0.7*far);
+      const glow=(Math.pow(s,10)*0.34+Math.pow(s,90)*0.3)*(1-dark*0.7); c[0]+=glow*1.05; c[1]+=glow; c[2]+=glow*0.95;
+      if(up<0) mix(c,[0.055,0.052,0.05],smooth(0,0.1,-up));
+      const i=(y*W+x)*4; data[i]=half(c[0]); data[i+1]=half(c[1]); data[i+2]=half(c[2]); data[i+3]=one;
+      if(y===row) for(let n=0;n<3;n++) horizon[n]+=c[n]/W;
+    }
+  }
+  const tex=new THREE.DataTexture(data,W,H,THREE.RGBAFormat,THREE.HalfFloatType);
+  Object.assign(tex,{mapping:THREE.EquirectangularReflectionMapping,colorSpace:THREE.LinearSRGBColorSpace,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,flipY:true,needsUpdate:true});
+  return {tex,horizon:new THREE.Color(...horizon)};
+}
